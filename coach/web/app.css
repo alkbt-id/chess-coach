@@ -803,3 +803,20 @@ body.live #settings { display: none !important; }
    their track in the dark theme, and the boards' tabs were blue; not the blue of the primary button, so it does not read
    as one. Last in the file, so no later rule of a single kind overrides it. */
 .mode[aria-selected="true"], .seg button.on, .btab.on { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+
+/* ---------- lines to learn (```line blocks of Claude: a chapter, a lesson reply) and the chapter ---------- */
+.rline { display: grid; gap: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); padding: 9px 11px; margin: 0 0 .7em; }
+.rl-title { font-weight: 650; }
+.rl-moves { line-height: 1.6; }
+.rl-foot { display: grid; gap: 4px; }
+.rl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.rl-meta { font-size: 12px; color: var(--muted); }
+.rl-in { font-size: 12.5px; font-weight: 600; color: var(--good); }
+.rl-note { font-size: 12.5px; color: var(--muted); }
+.rl-warn { font-size: 12.5px; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 3px 7px; }
+.chapter h3 { font: 650 15px/1.3 var(--font-display); margin: 1em 0 .4em; }
+.chapter > h3:first-child { margin-top: .2em; }
+.chapter-empty { display: grid; gap: 10px; justify-items: start; color: var(--muted); }
+.chapter-empty p { margin: 0; }
+.writing { font-size: 13px; color: var(--accent); }
+.writing::after { content: "…"; animation: pulse 1s infinite; }

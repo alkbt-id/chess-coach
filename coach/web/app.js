@@ -156,7 +156,11 @@ function md(src, lines = null) {
   if (!src) return "";
   const out = [];
   String(src).replace(/\r/g, "").split(/```/).forEach((part, bi) => {
-    if (bi % 2 === 1) { out.push(`<pre><code>${esc(part.replace(/^\w*\n/, ""))}</code></pre>`); return; }
+    if (bi % 2 === 1) {
+      const lm = part.match(/^line([^\n]*)\n([\s\S]*)$/); // a line to learn (coach/repertoire.py LINE_RE)
+      out.push(lm ? lineCardHtml(lm[1], lm[2]) : `<pre><code>${esc(part.replace(/^\w*\n/, ""))}</code></pre>`);
+      return;
+    }
     let para = [], list = null, table = null;
     const flushPara = () => { if (para.length) out.push(`<p>${para.map((l) => inline(l, lines)).join("<br>")}</p>`); para = []; };
     const flushList = () => { if (list) out.push(`<${list.tag}>${list.items.map((x) => `<li>${inline(x, lines)}</li>`).join("")}</${list.tag}>`); list = null; };
@@ -3111,6 +3115,7 @@ const TOOL_LABEL = {
   run_job: "Запускает обработку", job_status: "Проверяет обработку",
   repertoire_state: "Смотрит репертуар", repertoire_add: "Записывает ходы в репертуар", repertoire_edit: "Правит репертуар",
   repertoire_section: "Правит разделы репертуара", repertoire_notes: "Пишет конспект",
+  repertoire_chapter: "Пишет главу и проверяет линии", opening_explorer: "Смотрит базу Lichess", repertoire_play: "Начинает партию с движком",
   Read: "Читает файл", Bash: "Команда", Grep: "Ищет в файлах", Glob: "Ищет файлы", Write: "Пишет файл", Edit: "Правит файл",
   WebFetch: "Открывает страницу", WebSearch: "Ищет в интернете", Task: "Помощник", Agent: "Помощник",
 };
@@ -3583,7 +3588,9 @@ function onChatEvent(ev) {
     ch.list = ev.chats;
     // a reply finished in a chat that is not on screen: a dot on «Все чаты» until it is opened
     for (const c of ch.list) if (ch.busy.has(c.id) && !c.busy && c.id !== ch.cur) ch.unread.add(c.id);
+    const wrote = rep.writing && ch.busy.has(rep.writing.chat) && !ch.list.find((c) => c.id === rep.writing.chat)?.busy;
     ch.busy = new Set(ch.list.filter((c) => c.busy).map((c) => c.id));
+    if (wrote && rep.on && mode === "study" && !rep.drill && !rep.game) { rep.writing.t = 0; renderStudyPanel(); } // «Claude пишет главу» ends
     if (ch.cur && !ch.list.some((c) => c.id === ch.cur)) { ch.cur = null; renderChatLog(); }
     renderChatHead();
     renderChatOpts();
@@ -4359,6 +4366,104 @@ function repLineHtml(ucis, { from = 0, bold = -1, side } = {}) {
 }
 const repWay = (tree, nodeId) => (tree && tindex(tree).get(nodeId) ? pathTo(tree, nodeId).map((n) => n.uci) : []);
 
+// ---- lines to learn: Claude writes them as ```line blocks (a chapter, a lesson reply; coach/repertoire.py LINE_RE).
+// A card: the moves, how often the line comes at the user's level, warnings (Stockfish, a rare move) and «В репертуар»,
+// which writes it into the tree with its moves as the user's main ones. The check comes from the server once per line.
+const LCHECK = new Map(); // "color:ucis:section" -> the check, or "wait" while it is asked
+let lineCtx = null; // the section whose chapter is being rendered
+function lineCardHtml(info, body) {
+  const sec = lineCtx || repSec(lessonSection(ch.cur)) || repSec();
+  const words = info.trim().split(/\s+/).filter(Boolean);
+  const color = ["white", "black"].includes(words[0]) ? words.shift() : sec?.color || (rep.on ? sideOf() : "white");
+  const plies = playSan(START_FEN, (body.match(TOK_RE) || []).map(parseTok));
+  if (!plies?.length) return `<pre><code>${esc(body)}</code></pre>`;
+  const ucis = plies.map((p) => p.uci);
+  const base = sec?.color === color ? sec.id : "";
+  return `<div class="rline" data-color="${color}" data-ucis="${ucis.join(" ")}" data-base="${esc(base)}">
+    ${words.length ? `<div class="rl-title">${esc(words.join(" "))}</div>` : ""}
+    <div class="rl-moves">${repLineHtml(ucis, { side: color })}</div><div class="rl-foot">${lineFootHtml(color, ucis, base)}</div></div>`;
+}
+// where the line stands against the tree: "in" (all of it, the user's moves main), "alt" (all of it, but some of the
+// user's moves there are not the main ones: they would replace `demote`), "new" (moves missing)
+function lineStatus(color, ucis) {
+  const tree = repTree(color);
+  const demote = [];
+  let node = tree?.root;
+  for (const u of ucis) {
+    if (!node) break;
+    const child = node.children.find((c) => c.uci === u);
+    if (turnOf(node.fen) === color && node.children[0] && node.children[0] !== child) demote.push(node.children[0].num + node.children[0].san);
+    if (!child) return { state: "new", demote };
+    node = child;
+  }
+  return { state: !tree ? "new" : demote.length ? "alt" : "in", demote };
+}
+// below the moves: warnings, «В репертуар» (or ✓), how often the opponent enters the line at the user's level, the
+// evaluation at its end; a later move of the opponent's that is rarely played is said once (the line will seldom go on so)
+function lineFootHtml(color, ucis, base = "") {
+  const key = `${color}:${ucis.join(" ")}:${base}`;
+  if (!LCHECK.has(key)) lineCheckAsk(color, ucis, base);
+  const c = LCHECK.get(key);
+  const ok = c && c !== "wait";
+  const sans = playLine(START_FEN, ucis).plies;
+  const mv = (i) => (sans[i] ? sans[i].num + sans[i].san : "");
+  const pct = (x) => (x >= 10 ? Math.round(x) : x >= 1 ? x.toFixed(1).replace(".", ",") : "<1");
+  const ev = ok && c.eval ? (c.eval.mate ? `мат в ${Math.abs(c.eval.mate)}` : `${c.eval.cp > 0 ? "+" : ""}${(c.eval.cp / 100).toFixed(1).replace(".", ",")}`) : "";
+  const entry = ok ? c.opp?.[0] : null;
+  const parts = !ok ? ["проверяю по базе Lichess и Stockfish…"]
+    : [entry ? `соперник играет ${mv(entry.i)} в ${pct(entry.share)}% партий` : "", ev ? `в конце ${ev}` : "", c.note || ""].filter(Boolean);
+  const meta = `<span class="rl-meta" title="${ok ? `Партии игроков ${esc(c.level || "")} на Lichess (блиц и рапид); оценка Stockfish в конце линии — за тебя` : ""}">${esc(parts.join(" · "))}</span>`;
+  const rare = ok ? (c.opp || []).slice(1).find((o) => o.share < 10) : null;
+  const warns = (ok ? c.flags || [] : []).map((f) => `<div class="rl-warn">⚠ <b>${esc(mv(f.i))}</b> — ${esc(f.text)}</div>`).join("")
+    + (rare ? `<div class="rl-note">Дальше ${esc(mv(rare.i))} соперники играют редко (${pct(rare.share)}%)${rare.top ? `, чаще ${esc((sans[rare.i]?.num || "") + rare.top)} (${pct(rare.top_share)}%)` : ""}.</div>` : "");
+  const st = lineStatus(color, ucis);
+  const act = st.state === "in" ? `<span class="rl-in">✓ в репертуаре</span>`
+    : `<button type="button" class="btn small" data-rline-add>В репертуар</button>${st.demote.length ? `<span class="rl-meta">вместо ${esc(st.demote.join(", "))}</span>` : ""}`;
+  return `${warns}<div class="rl-row">${act}${meta}</div>`;
+}
+const lineCheckQueue = [];
+let lineCheckBusy = false;
+function lineCheckAsk(color, ucis, base) {
+  LCHECK.set(`${color}:${ucis.join(" ")}:${base}`, "wait");
+  lineCheckQueue.push({ color, ucis, base });
+  if (!lineCheckBusy) lineCheckRun();
+}
+async function lineCheckRun() { // one at a time: Stockfish and the explorer are shared
+  lineCheckBusy = true;
+  while (lineCheckQueue.length) {
+    const { color, ucis, base } = lineCheckQueue.shift();
+    const key = `${color}:${ucis.join(" ")}:${base}`;
+    try { LCHECK.set(key, await post("/api/rep/linecheck", { color, moves: ucis, section: base || undefined })); }
+    catch (e) { LCHECK.set(key, { flags: [], note: `не проверено: ${e.message}` }); }
+    refreshLineCards(key);
+  }
+  lineCheckBusy = false;
+}
+function refreshLineCards(key = null) {
+  for (const el of document.querySelectorAll(".rline")) {
+    const { color, ucis, base } = el.dataset;
+    if (key && `${color}:${ucis}:${base}` !== key) continue;
+    const foot = el.querySelector(".rl-foot");
+    if (foot) foot.innerHTML = lineFootHtml(color, ucis.split(" "), base);
+  }
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rline-add]");
+  if (!b) return;
+  const el = b.closest(".rline");
+  const { color, ucis } = el.dataset;
+  b.disabled = true;
+  try {
+    const r = await post("/api/rep/line", { color, moves: ucis.split(" ") });
+    await repReload();
+    refreshLineCards();
+    updateCounts();
+    if (rep.on && mode === "study") renderStudyPanel();
+    setStatus(`Линия в репертуаре «${REP_SIDE[color]}»${r.demoted?.length ? ` вместо ${r.demoted.join(", ")}` : ""} — «Повторить по памяти» теперь спросит её.`);
+    setTimeout(() => setStatus(""), 5000);
+  } catch (err) { b.disabled = false; setStatus(String(err.message), true); }
+});
+
 function repDepth(s) {
   let d = 0;
   for (let p = repSec(s.parent); p && d < 8; p = repSec(p.parent)) d++;
@@ -4512,14 +4617,14 @@ function repSectionHtml(s) {
       <button type="button" class="act" id="rep-lesson-go">${ICON.spark}<span>Урок с Claude</span><small>${lessons.length ? `${lessons.length} ${plural(lessons.length, "урок", "урока", "уроков")}` : "начать первый"}</small></button>
       <button type="button" class="act" id="rep-play-menu">${ICON.play}<span>Сыграть</span><small>соперник ≈${repElo()}</small></button>
       <button type="button" class="act" id="rep-puz-menu">${ICON.target}<span>Задачи</span><small>${s.puzzles ? `${s.puzzles} из партий` : "Lichess"}</small></button></div>`;
-  const tab = rep.tab || "tree";
+  const tab = ["tree", "games"].includes(rep.tab) ? rep.tab : "theory";
   const nGames = games?.games ?? s.games ?? 0;
-  const tabs = `<div class="tabs"><div class="seg wide" role="tablist" aria-label="Раздел">${[["tree", "Дерево", ""], ["games", "Партии", nGames || ""], ["lessons", "Уроки", lessons.length || ""]]
+  const tabs = `<div class="tabs"><div class="seg wide" role="tablist" aria-label="Раздел">${[["theory", "Теория", ""], ["tree", "Дерево", ""], ["games", "Партии", nGames || ""]]
     .map(([k, l, n]) => `<button type="button" class="${tab === k ? "on" : ""}" role="tab" aria-selected="${tab === k}" data-rep-tab="${k}">${l}${n !== "" ? `<span class="n">${n}</span>` : ""}</button>`).join("")}</div>
     <span class="grow"></span>${tab === "tree" ? helpBtn("tree") : tab === "games" ? helpBtn("games") : ""}</div>`;
   let body;
   if (tab === "games") body = repGamesHtml(s);
-  else if (tab === "lessons") body = repLessonsHtml(s, lessons);
+  else if (tab === "theory") body = repTrialHtml(false) + repTheoryHtml(s, lessons);
   else {
     const help = helpText("tree", `Дерево — ходы, которые ты решил играть. Ход на доске сначала пробный: в дерево он попадёт кнопкой «Записать в репертуар».
       Меню хода — правый клик, долгое нажатие или ⋯ на текущем ходе: сделать главным, сделать разделом, удалить.
@@ -4539,6 +4644,40 @@ function repSectionHtml(s) {
     body = help + main;
   }
   return head + repDrillButton({ section: s.id }, "drill-sec") + acts + tabs + body;
+}
+
+// «Теория» of a section: Claude's chapter (ideas, the main lines as cards, traps), written on request in a lesson of
+// the section — the chat on the left shows it being written, questions about it go there too; below, the lessons
+function repChapterWriting(s) {
+  const w = rep.writing;
+  if (!w || w.section !== s.id) return false;
+  const done = (s.chapter?.at || 0) > w.at || !ch.list.find((c) => c.id === w.chat)?.busy;
+  if (done && Date.now() - w.t > 4000) rep.writing = null; // (the chat turns busy a moment after the message)
+  return !!rep.writing;
+}
+function repTheoryHtml(s, lessons) {
+  const writing = repChapterWriting(s);
+  const due = drillDueIn({ section: s.id }) > 0; // «Повторить по памяти» is the primary button then
+  lineCtx = s;
+  const text = s.chapter?.text ? md(s.chapter.text) : "";
+  lineCtx = null;
+  const chapter = text
+    ? `<div class="rich chapter">${text}</div>`
+    : writing ? "" : `<div class="chapter-empty"><p>Главы пока нет. Claude напишет её по твоим партиям и базе Lichess: идеи, главные линии, ловушки.</p>
+        <button type="button" class="btn${due ? "" : " primary"}" id="rep-chapter">${ICON.spark}Написать главу</button></div>`;
+  return `${writing ? `<div class="writing">Claude пишет главу — это займёт пару минут</div>` : ""}${chapter}
+    <h2 class="rep-sub">Уроки с Claude</h2>${repLessonsHtml(s, lessons)}`;
+}
+async function repWriteChapter(s, again = false) {
+  setChatOpen(true);
+  if (lessonSection(ch.cur) !== s.id) {
+    const l = lessonsOf(s.id)[0];
+    if (l) await openChat(l.id, { follow: false }); else await newLesson();
+  }
+  rep.writing = { section: s.id, chat: ch.cur, at: s.chapter?.at || 0, t: Date.now() };
+  rep.tab = "theory";
+  await sendToChat(again ? "Перепиши главу по этому дебюту." : "Напиши главу по этому дебюту.");
+  renderStudyPanel();
 }
 
 // «Уроки» of a section: its chats with Claude, newest first; × deletes one (asks again), its boards stay in «Анализ»
@@ -5209,7 +5348,7 @@ function repEnter() {
 function repOpen(sid) {
   const s = repSec(sid);
   if (!s) return;
-  Object.assign(rep, { section: sid, color: s.color, rename: false, del: false, form: false, tab: rep.section === sid ? rep.tab : "tree" });
+  Object.assign(rep, { section: sid, color: s.color, rename: false, del: false, form: false, tab: rep.section === sid ? rep.tab : "theory" });
   study.newpos = false;
   repRemember();
   closePreviewSilently();
@@ -5310,6 +5449,7 @@ async function repNewSection(color, at, name = "") {
 function onRepScene(ev) {
   upsertScene(ev.scene);
   rep.games = null; // the tree changed: the games are compared again
+  refreshLineCards();
   if (isLive()) return;
   if (ev.goto && ev.by_chat && ev.by_chat === ch.cur) {
     closePreviewSilently();
@@ -5328,7 +5468,7 @@ function onRepScene(ev) {
 
 $("#panel").addEventListener("click", async (e) => {
   if (!rep.on || mode !== "study") return;
-  const t = e.target.closest("[data-sec], [data-rep-toc], [data-lesson], [data-rep-tree], [data-rep-color], [data-rep-tab], #rep-form-cancel, #rep-lesson-new, #rep-lesson-go, #rep-notes, #rep-here, #rep-trial-save, #rep-trial-section, #rep-trial-drop, #drill-sec, #drill-all, #drill-again, #drill-stop, #drill-stop2, #drill-hint, #drill-why, [data-rg-goto], [data-rg-add], [data-rg-ask], [data-rg-game], [data-lesson-del], #game-stop, #game-stop2, #game-back, #game-resign, #game-review, #game-again, #rep-toc-menu, #rep-sec-menu, #rep-play-menu, #rep-puz-menu");
+  const t = e.target.closest("[data-sec], [data-rep-toc], [data-lesson], [data-rep-tree], [data-rep-color], [data-rep-tab], #rep-form-cancel, #rep-lesson-new, #rep-lesson-go, #rep-notes, #rep-chapter, #rep-here, #rep-trial-save, #rep-trial-section, #rep-trial-drop, #drill-sec, #drill-all, #drill-again, #drill-stop, #drill-stop2, #drill-hint, #drill-why, [data-rg-goto], [data-rg-add], [data-rg-ask], [data-rg-game], [data-lesson-del], #game-stop, #game-stop2, #game-back, #game-resign, #game-review, #game-again, #rep-toc-menu, #rep-sec-menu, #rep-play-menu, #rep-puz-menu");
   if (!t) return;
   if (t.dataset.sec && e.target.closest(".mvl")) e.stopPropagation(); // the row opens its section; its moves only show on hover
   const s = repSec();
@@ -5358,6 +5498,7 @@ $("#panel").addEventListener("click", async (e) => {
       const l = lessonsOf(s.id)[0];
       if (l) { if (l.id !== ch.cur) await openChat(l.id, { follow: false }); $("#chat-text").focus(); } else await newLesson();
     } else if (t.id === "rep-notes" && s) sendToChat("Покажи конспект этого раздела.");
+    else if (t.id === "rep-chapter" && s) await repWriteChapter(s);
     else if (t.id === "game-again" && rep.game) gameStart(rep.game.section);
     else if (t.id === "game-stop" || t.id === "game-stop2") repGameStop();
     else if (t.id === "game-back") gameTakeback();
@@ -5417,6 +5558,7 @@ function repTocMenu(anchor) {
 // ⋯ of a section: rename, Claude's notes, «не играю», delete (asks again inside the menu)
 function repSectionMenu(anchor, s) {
   const items = () => `<button type="button" class="mi" data-act="rename">Переименовать</button>
+    ${s.chapter?.text ? `<button type="button" class="mi" data-act="chapter">${ICON.spark}Переписать главу</button>` : ""}
     <button type="button" class="mi" data-act="notes">${ICON.spark}Показать конспект Claude</button>
     <button type="button" class="mi" data-act="retire">${s.status === "retired" ? "Снова играю" : "Больше не играю"}</button>
     <div class="menu-sep"></div>
@@ -5424,6 +5566,7 @@ function repSectionMenu(anchor, s) {
   openMenu(anchor, items(), async (act) => {
     if (act === "rename") { rep.rename = true; renderStudyPanel(); $("#rep-rename-input")?.select(); }
     else if (act === "notes") sendToChat("Покажи конспект этого раздела.");
+    else if (act === "chapter") await repWriteChapter(s, true);
     else if (act === "retire") await post("/api/rep/section", { action: s.status === "retired" ? "restore" : "retire", id: s.id });
     else if (act === "del") { setMenu(confirmHtml(`Удалить раздел «${esc(s.name)}»?`, "Ходы останутся в дереве, уроки — в чатах.", "del-yes", "Удалить")); return true; }
     else if (act === "cancel") { setMenu(items()); return true; }

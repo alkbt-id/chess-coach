@@ -3,7 +3,9 @@
 Personal data is kept outside the sources, in ~/Library/Application Support/ChessCoach, so every copy of the
 repository (each git worktree) sees the same games, chats and Lichess login:
   config.toml   settings (a copy of config.example.toml)
-  app/          the app's own state: Lichess login, chats, diagrams, puzzle progress, window settings
+  app/          the app's own state: Lichess login, chats, diagrams, puzzle progress, window settings; the
+                repertoire with its chapters, the Lichess opening explorer's answers (explorer.json) and the
+                checks of lines to learn (linechecks.json)
   lichess/      games.ndjson and profile.json (scripts/fetch_games.py); games.ndjson holds the chess.com games
                 too, turned into the same shape (coach/chesscom.py)
   chesscom/     stats.json — the chess.com ratings, when chesscom_user is set

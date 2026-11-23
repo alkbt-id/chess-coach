@@ -583,6 +583,171 @@ PLAY = PlayEngine()
 board.EXTERNAL.update(find=REP.tree_by_id, save=REP.save, guard_delete=REP.guard_delete)
 
 
+# ---------------- lines of theory ----------------
+# Claude writes a line to learn as a fenced block in a chapter or a lesson reply:
+#   ```line Принятый ферзевый гамбит
+#   1.d4 d5 2.c4 dxc4 3.e3 Nf6 4.Bxc4 e6
+#   ```
+# (moves from the initial position; "line black …" names the tree, otherwise the section's / the screen's).
+# The window shows it as a card with «В репертуар». Each line is checked: Stockfish on the user's moves (one that
+# throws away much is flagged), the Lichess opening explorer for how often the user's moves are played at their level
+# and by masters (a rare one is flagged: not theory) and how many of the section's games reach the line's end.
+LINE_RE = re.compile(r"```line([^\n`]*)\n(.*?)```", re.S)
+CHECK_NODES = 300_000
+LOSS = 15  # win-% points a move of the user's may give away against Stockfish's best before it is flagged
+RARE = 2.0  # % of games: a move of the user's played rarer than this at their level and by masters is not theory
+CHECKS_FILE = DATA / "linechecks.json"
+
+
+def parse_lines(text: str, default_color: str | None) -> list[dict]:
+    """The ```line blocks of a text: [{title, color, ucis}]; a SceneError names a bad one."""
+    out = []
+    for k, m in enumerate(LINE_RE.finditer(text or ""), 1):
+        info = m.group(1).split()
+        color = info.pop(0) if info and info[0] in COLORS else default_color
+        title = " ".join(info)
+        b, ucis = chess.Board(), []
+        for tok in scenes.split_moves(m.group(2)):
+            try:
+                mv = scenes.parse_move(b, tok)
+            except SceneError as e:
+                raise SceneError(f"line {k} «{title}»: {e}") from None
+            ucis.append(mv.uci())
+            b.push(mv)
+        if not ucis:
+            raise SceneError(f"line {k} «{title}» has no moves")
+        out.append({"title": title, "color": color, "ucis": ucis})
+    return out
+
+
+class LineChecks:
+    def __init__(self) -> None:
+        self.done: dict = load_json(CHECKS_FILE, {})
+        self.running: dict[str, asyncio.Future] = {}
+
+    async def check(self, color: str, ucis: list[str], base: str | None = None) -> dict:
+        """The check of a line, `base` = the section it is learnt in (how often the opponent enters it counts from
+        there; default: the deepest section the line goes through)."""
+        key = f"{color}:{' '.join(ucis)}:{base or ''}"
+        if (hit := self.done.get(key)) and not hit.get("partial"):
+            return hit
+        if key in self.running:
+            return await asyncio.shield(self.running[key])
+        fut = asyncio.get_running_loop().create_future()
+        self.running[key] = fut
+        try:
+            res = await self._check(color, ucis, base)
+            if len(self.done) > 400:
+                for k in sorted(self.done, key=lambda k: self.done[k].get("t", 0))[:100]:
+                    self.done.pop(k)
+            self.done[key] = res
+            save_json(CHECKS_FILE, self.done)
+            fut.set_result(res)
+            return res
+        except Exception as e:
+            fut.set_exception(e)
+            fut.exception()  # retrieved: no warning when nobody else waits
+            raise
+        finally:
+            self.running.pop(key, None)
+
+    async def _check(self, color: str, ucis: list[str], base: str | None) -> dict:
+        from . import explorer
+        from .engine import ENGINE
+        side = chess.WHITE if color == "white" else chess.BLACK
+        boards = [chess.Board()]
+        for u in ucis:
+            b = boards[-1].copy()
+            b.push(chess.Move.from_uci(u))
+            boards.append(b)
+
+        def engine_part() -> list[dict | None]:
+            out = []
+            for b in boards:
+                lines = ENGINE.analyse(b, nodes=CHECK_NODES) if not b.is_game_over() else []
+                out.append(lines[0] if lines else None)
+            return out
+
+        evals = await anyio.to_thread.run_sync(engine_part)
+        flags = []
+        for i, u in enumerate(ucis):
+            if boards[i].turn != side or evals[i] is None or evals[i + 1] is None:
+                continue
+            before, after = evals[i]["win"], 100 - evals[i + 1]["win"]
+            if before - after >= LOSS and evals[i]["pv"] and evals[i]["pv"][0].uci() != u:
+                best = boards[i].san(evals[i]["pv"][0])
+                flags.append({"i": i, "kind": "engine", "best": best,
+                              "text": f"Stockfish: ход слабый, лучше {scenes.num_label(boards[i])}{best}"})
+        end = evals[-1]
+        end_eval = None
+        if end is not None:
+            pov = 1 if boards[-1].turn == side else -1
+            end_eval = {"cp": end["cp"] * pov if end["cp"] is not None else None, "mate": end["mate"] * pov if end["mate"] else None}
+
+        # where the opponent's moves start to count: after the base section's position (or the deepest section's)
+        tree = REP.trees[color]
+        start, start_sec = 0, None
+        node = tree["root"]
+        sec_at = {s["node"]: s for s in REP.d["sections"] if s["color"] == color and s["status"] != "retired"}
+        for i, u in enumerate(ucis):
+            node = next((c for c in node["children"] if c["uci"] == u), None)
+            if node is None:
+                break
+            sec = sec_at.get(node["id"])
+            if sec and (base is None or sec["id"] == base):
+                start, start_sec = i + 1, sec
+        # the explorer (moves matched by SAN: it writes castling as e1h1): the user's moves at their level and by
+        # masters — a rare one is not theory; the opponent's — how often they are played at the user's level
+        opp, partial, err = [], False, None
+        _, level_name = explorer.level()
+        for i, u in enumerate(ucis):
+            mine = boards[i].turn == side
+            if not mine and i < start:
+                continue  # the way to the section
+            san = boards[i].san(chess.Move.from_uci(u))
+            try:
+                at_level = await explorer.position(boards[i].fen(), "lichess")
+                if at_level is None:
+                    err = "нет входа в Lichess — частоту ходов не проверить"
+                    break
+                share = next((m["share"] for m in at_level["moves"] if m["san"] == san), 0.0)
+                top = at_level["moves"][0] if at_level["moves"] else None
+                if not mine:
+                    opp.append({"i": i, "share": share, **({"top": top["san"], "top_share": top["share"]} if top and top["san"] != san else {})})
+                elif share < RARE and at_level["total"] >= 100:
+                    masters = await explorer.position(boards[i].fen(), "masters")
+                    m_share = next((m["share"] for m in (masters or {}).get("moves", []) if m["san"] == san), 0.0)
+                    if (masters or {}).get("total", 0) < 30 or m_share < RARE:
+                        flags.append({"i": i, "kind": "rare", "text": f"редкий ход: {share:g}% партий {level_name}"
+                                      + (f", у мастеров {m_share:g}%" if (masters or {}).get("total", 0) >= 30 else "")})
+            except explorer.ExplorerError as e:
+                partial, err = True, str(e)
+                break
+        flags.sort(key=lambda f: f["i"])
+        return {"t": time.time(), "flags": flags, "opp": opp, "eval": end_eval, "base": start_sec["name"] if start_sec else None,
+                "level": level_name, **({"partial": True} if partial else {}), **({"note": err} if err else {})}
+
+
+CHECKS = LineChecks()
+
+
+def add_line(color: str, ucis: list[str], by: str = "user") -> dict:
+    """Write a line into a tree from the initial position; its moves on the user's side become the main ones
+    (the drill asks those). Returns the last node and the user's moves it pushed aside."""
+    tree = REP.trees[color]
+    nodes = scenes.add_moves(tree, tree["root"], ucis, by=by)
+    side = chess.WHITE if color == "white" else chess.BLACK
+    parent, demoted = tree["root"], []
+    for n in nodes:
+        if chess.Board(parent["fen"]).turn == side and parent["children"][0] is not n:
+            demoted.append(parent["children"][0]["num"] + parent["children"][0]["san"])
+            parent["children"].remove(n)
+            parent["children"].insert(0, n)
+        parent = n
+    REP.save()
+    return {"node": nodes[-1]["id"], "demoted": demoted}
+
+
 # ---------------- Claude ----------------
 REP_PROMPT = """
 ## The user's opening repertoire
@@ -590,9 +755,22 @@ The «Репертуар» mode keeps what the user plays: two move trees, «З�
 (openings: «Итальянская партия», «Против 1.d4», …). Moves in them are moves the user decided to play; the moves
 leading to a section may come from the user's games. Lessons are chats bound to one section.
 - `repertoire_state` shows the sections with the user's results in them, a section's tree and your notes.
+- Lines to learn: write a line the user could take into the repertoire as a fenced block —
+  ```line Принятый ферзевый гамбит
+  1.d4 d5 2.c4 dxc4 3.e3 Nf6 4.Bxc4 e6
+  ```
+  (moves from the initial position, both sides; `line white …` / `line black …` when it is not this lesson's side).
+  The window shows it as a card: the moves (click → board), how often opponents at the user's level play its first
+  move after the section (and a later rare one), warnings (a weak or rare move of the user's) and the button
+  «В репертуар», which writes it and makes its moves the user's main ones. Offer lines so instead of asking «записать?»; the user takes them with one click.
+- `opening_explorer`: what is played in a position — in Lichess games of players around the user's rating and by
+  masters, with shares and scores. Build lines on it, not on memory: the opponent's replies the user will really meet
+  (the most played at their level), the user's moves that are theory (masters play them, or common and sound).
 - `repertoire_add` writes moves into a tree. Write only moves the user agreed to play («да, так и буду играть»),
   never a line you merely show: show those on a board of this chat (`show`, `add_line`). On the user's side keep
   one move per position (a second one is an alternative); on the opponent's side add every reply worth preparing.
+  Prefer offering a ```line block; use repertoire_add when the user asks you in words to write something.
+- `repertoire_chapter` keeps a section's chapter of theory, shown in its «Теория» tab (see the lesson part).
 - `repertoire_edit` (promote, delete, comment, goto), `repertoire_section` (create, rename, retire, restore): only
   when the user asks. A section the user stopped playing is retired, never deleted.
 - `repertoire_state` also compares the user's games with a section's tree: where the user left it after the move
@@ -609,9 +787,25 @@ leading to a section may come from the user's games. Lessons are chats bound to 
 LESSON_PROMPT = """
 ## This chat is a lesson of section «<<NAME>>» (<<ID>>, <<SIDE>>, <<PATH>>)
 Start from `repertoire_state`: the section's tree, the user's games and results in it, your notes. Teach it step by
-step: ideas and plans first, then concrete moves; check every line with `analyse`. Ask before writing a move into
-the repertoire. Keep the notes short and in order (план, пройдено, выбранные ходы, ошибки, дальше) — rewrite
-them whole with repertoire_notes, do not pile up repeats; things about the player in general go to "general".
+step: ideas and plans first, then concrete moves; check every line with `analyse` and `opening_explorer`. When a
+line is agreed or worth keeping, offer it as a ```line block (the user takes it with «В репертуар»). Keep the notes
+short and in order (план, пройдено, выбранные ходы, ошибки, дальше) — rewrite them whole with repertoire_notes, do
+not pile up repeats; things about the player in general go to "general".
+
+### The chapter («Теория» tab)
+When the user asks for the chapter («Напиши главу»), or to rewrite it, write it with `repertoire_chapter` — in Russian,
+for the user's level, short and concrete, like a chapter of an opening book:
+1. «Идеи» — what each side wants, the pawn structure, where the pieces go, the typical plans (3–6 points).
+2. «Главные линии» — 2–5 ```line blocks, one for each opponent reply that matters, the most played at the user's
+   level first (opening_explorer); each 8–14 moves from the start, ending where the user knows the plan. After each
+   block one or two sentences: the point of it and what to do next.
+3. «Ловушки и типичные ошибки» — the user's own mistakes in their games here (repertoire_state) and the traps of
+   these lines, with moves.
+4. «Запомнить» — 2–4 short rules of thumb.
+Use `## ` headings. Every move in the text with its way: [3...Bf5](#1.d4 d5 2.c4 dxc4 3.e3). The tool checks every
+line (Stockfish on the user's moves; the explorer for rare moves and how often the opponent plays each move) and answers with
+warnings: fix the line and write the chapter again, or say in the text why the move is fine. When it is saved, answer
+in the chat in one or two sentences — the chapter is on the screen, do not repeat it.
 """
 
 NOTES_ASK = ("[Сообщение приложения, не от пользователя.] Урок закончился: вкладку закрыли или давно не пишут. "
@@ -760,7 +954,68 @@ def tools(chat_id: str) -> list:
         return {"ok": True, "section": sec["name"], "user_plays": sec["color"], "line": san_path(_san_nodes(chess.Board(), ucis)) or "(the tree)",
                 "note": "the game is on the user's board now; its moves do not come to you — the user tells you how it went or asks for a review"}
 
+    async def chapter(args):
+        sec = REP.section(args["section"]) if args.get("section") else REP.lesson_section(chat_id)
+        if sec is None:
+            raise SceneError("which section? pass `section`")
+        text = (args.get("text") or "").strip()
+        lines = parse_lines(text, sec["color"])
+        if not lines:
+            raise SceneError("a chapter needs its main lines as ```line blocks")
+
+        async def one(ln: dict) -> dict:
+            try:
+                return await CHECKS.check(ln["color"], ln["ucis"], sec["id"] if ln["color"] == sec["color"] else None)
+            except Exception as e:  # noqa: BLE001 — a failed check must not lose the chapter
+                return {"flags": [], "note": f"check failed: {type(e).__name__}: {e}"}
+
+        checks = await asyncio.gather(*(one(ln) for ln in lines))
+        sec["chapter"] = {"text": text, "at": time.time(), "chat": chat_id}
+        REP.save()
+        await REP.emit()
+        out = []
+        for ln, c in zip(lines, checks):
+            sans = _san_nodes(chess.Board(), ln["ucis"])
+            mv = lambda i: sans[i]["num"] + sans[i]["san"]  # noqa: E731
+            out.append({"line": ln["title"], "moves": san_path(sans), "end_eval_for_user": c.get("eval"),
+                        "opponent_moves_at_user_level": " · ".join(
+                            f"{mv(o['i'])} {o['share']:g}%" + (f" (most played: {o['top']} {o['top_share']:g}%)" if o.get("top") else "")
+                            for o in c.get("opp", [])) or None,
+                        "warnings": [f"{mv(f['i'])}: {f['text']}" for f in c.get("flags", [])],
+                        **({"note": c["note"]} if c.get("note") else {})})
+        return {"ok": True, "section": sec["name"], "lines": out,
+                "next": "fix the lines with warnings and save the chapter again, or explain in it why the move is fine"
+                        if any(x["warnings"] for x in out) else "saved; tell the user in one or two sentences"}
+
+    async def explore(args):
+        from . import explorer
+        b = chess.Board()
+        for tok in scenes.split_moves(args.get("moves") or ""):
+            b.push(scenes.parse_move(b, tok))
+        try:
+            lv = await explorer.position(b.fen(), "lichess")
+            ms = await explorer.position(b.fen(), "masters") if lv is not None else None
+        except explorer.ExplorerError as e:
+            raise SceneError(str(e)) from None
+        if lv is None:
+            raise SceneError("the opening explorer needs the app's Lichess login (Настройки → Lichess); it is not connected")
+        mover = "White" if b.turn else "Black"
+
+        def fmt(d: dict) -> dict:
+            return {"games": d["total"], "moves": [f"{m['san']}: {m['share']:g}% of games, {mover} scores {m['score']}% ({m['games']})"
+                                                   for m in d["moves"][:8]]}
+        return {"position_after": args.get("moves") or "(start)", "opening": lv.get("opening") or (ms or {}).get("opening"),
+                "to_move": mover, f"lichess_{explorer.level()[1]}": fmt(lv), "masters": fmt(ms or {"total": 0, "moves": []})}
+
     return [
+        tool("repertoire_chapter", "Save the chapter of theory of a section (default: this lesson's), shown in its «Теория» "
+             "tab; replaces the old one. `text`: Markdown with ## headings, moves as [3...Bf5](#way) and the main lines as "
+             "```line blocks. Every line is checked and the warnings come back.",
+             _schema({"section": SECTION, "text": {"type": "string"}}, ["text"]))(guarded(chapter)),
+        tool("opening_explorer", "What is played after `moves` (from the initial position; empty = the start): the moves of "
+             "Lichess games of players around the user's rating and of masters' games, each with its share of games and "
+             "the mover's score, and the opening's name.",
+             _schema({"moves": {"type": "string", "description": "'1.d4 d5 2.c4' (SAN, numbers optional)"}}))(guarded(explore)),
         tool("repertoire_play", "Start a training game against the engine on the user's board, in a section (default: this "
              "lesson's). `moves`: the line from the initial position to steer into (both sides' moves, e.g. a variation the "
              "user keeps missing); the app plays the opponent's moves of it while the user follows it, then the tree's, then "
@@ -956,7 +1211,41 @@ async def http_seed(_: dict):
     return {"ok": True, "added": n}
 
 
+def _line_args(b: dict) -> tuple[str, list[str]]:
+    color = b.get("color")
+    if color not in COLORS:
+        raise SceneError("color must be white or black")
+    ucis = [str(u) for u in b.get("moves") or []]
+    board_ = chess.Board()
+    for u in ucis:
+        mv = chess.Move.from_uci(u)
+        if mv not in board_.legal_moves:
+            raise SceneError(f"illegal move {u}")
+        board_.push(mv)
+    if not ucis:
+        raise SceneError("no moves")
+    return color, ucis
+
+
+@route
+async def http_linecheck(b: dict):
+    color, ucis = _line_args(b)
+    base = b.get("section") if any(s["id"] == b.get("section") and s["color"] == color for s in REP.d["sections"]) else None
+    return await CHECKS.check(color, ucis, base)
+
+
+@route
+async def http_line(b: dict):
+    color, ucis = _line_args(b)
+    res = add_line(color, ucis)
+    await broadcast({"type": "scene", "scene": REP.trees[color], "goto": None})
+    await REP.emit()
+    return {"ok": True, **res}
+
+
 ROUTES = [
+    Route("/api/rep/line", http_line, methods=["POST"]),
+    Route("/api/rep/linecheck", http_linecheck, methods=["POST"]),
     Route("/api/rep", http_state),
     Route("/api/rep/section", http_section, methods=["POST"]),
     Route("/api/rep/lesson", http_lesson, methods=["POST"]),
