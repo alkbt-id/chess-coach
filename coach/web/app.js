@@ -10,6 +10,13 @@ import { Chess, validateFen } from "./vendor/chess.js";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// a stored game on its site (coach/config.py game_url): chess.com ids are cc_<n> / ccd_<n>, Lichess ids never have "_"
+function gameUrl(id, color, ply) {
+  const m = /^(ccd?)_(\d+)$/.exec(id || "");
+  if (m) return `https://www.chess.com/game/${m[1] === "ccd" ? "daily" : "live"}/${m[2]}`;
+  return `https://lichess.org/${id}/${color}${ply != null ? `#${ply}` : ""}`;
+}
+const siteOf = (url) => (/^https:\/\/(www\.)?chess\.com\//.test(url || "") ? "chess.com" : "Lichess");
 const http = {
   get: (u) => fetch(u).then((r) => r.json()),
   send: (method, u, b) =>
@@ -1701,7 +1708,7 @@ function studyPanelHtml() {
   const tree = treeHtml(sc.root, study.node, sc.id);
   askAt = menuAt = null;
   return `<div class="p-head"><div class="p-title"><h1 class="title">${esc(sc.title)} ${helpBtn("study")}</h1>${playersHtml(sc)}</div>
-      ${dotsBtn("board-menu", "FEN, партия на Lichess, удалить доску")}</div>
+      ${dotsBtn("board-menu", "FEN, ссылка на партию, удалить доску")}</div>
     ${helpText("study", `Нажми на ход, чтобы перейти к нему; <span class="kbd">←</span><span class="kbd">→</span> по ходам, <span class="kbd">⇧↑</span><span class="kbd">⇧↓</span> между вариантами.
       <span class="user">Жёлтые</span> — твои ходы, белые — ходы Claude; текст под ходом — комментарий Claude.
       <span class="g g-good">!</span> хороший ход · <span class="g g-mist">?</span> ошибка · <span class="g g-blun">??</span> грубая ошибка · <span class="g g-int">!?</span> интересно.
@@ -1827,11 +1834,11 @@ function hostBack() {
   if (p && !lp.on && pz.cur?.id !== p.id) loadPuzzle(p);
 }
 
-// ⋯ of a board in «Анализ»: its FEN, its game on Lichess, deleting it (asked again in the menu)
+// ⋯ of a board in «Анализ»: its FEN, its game on Lichess or chess.com, deleting it (asked again in the menu)
 function boardMenu(anchor, sc) {
   const g = sc.game || {};
   const items = () => `<button type="button" class="mi" data-act="fen">Скопировать FEN</button>
-    ${g.url ? `<button type="button" class="mi" data-act="lichess">Партия на Lichess ↗</button>` : ""}
+    ${g.url ? `<button type="button" class="mi" data-act="lichess">Партия на ${siteOf(g.url)} ↗</button>` : ""}
     <div class="menu-sep"></div>
     <button type="button" class="mi danger" data-act="del">Удалить доску…</button>`;
   openMenu(anchor, items(), async (act) => {
@@ -1869,7 +1876,7 @@ function playersHtml(sc) {
 function reviewHtml(sc) {
   const rv = sc.review, g = sc.game || {};
   if (!rv) return "";
-  const link = g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">Партия на Lichess ↗</a>` : "";
+  const link = g.url ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">Партия на ${siteOf(g.url)} ↗</a>` : "";
   if (rv.state === "running" || rv.state === "queued") {
     const p = rv.total ? Math.round((100 * rv.done) / rv.total) : 0;
     return `<div class="review"><div class="review-head"><span class="spin"></span>
@@ -3030,7 +3037,7 @@ function renderMeta() {
   const d = new Date(p.date).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
   $("#meta").innerHTML = `<span>${esc(d)} · против ${esc(p.opp)}${p.oppRating ? ` (${p.oppRating})` : ""}</span>
     <span>${esc(p.opening)}</span>
-    <a href="https://lichess.org/${esc(p.game)}/${p.color}#${p.ply - 1}" target="_blank" rel="noopener">Партия на Lichess ↗</a>`;
+    <a href="${esc(gameUrl(p.game, p.color, p.ply - 1))}" target="_blank" rel="noopener">Партия на ${siteOf(gameUrl(p.game))} ↗</a>`;
 }
 
 // one line under the switch: the repetition's numbers
@@ -4248,10 +4255,10 @@ function historyHtml() {
   const rows = h.games.map((r) => `<button type="button" class="hrow ${r.result}" data-hist="${esc(r.id)}" title="Открыть разбор этой партии">
       <span class="hres">${{ win: "+", loss: "−", draw: "½" }[r.result] || ""}</span>
       <span class="hmain"><span class="hopp">${esc(r.opp)}${r.oppRating ? ` <small>${r.oppRating}</small>` : ""}</span>
-        <small class="hmeta">${esc(r.tc)} · ${r.color === "white" ? "белыми" : "чёрными"} · ${date(r.date)}${r.opening ? ` · ${esc(r.opening)}` : ""}</small></span>
+        <small class="hmeta">${r.site === "chesscom" ? "chess.com · " : ""}${esc(r.tc)} · ${r.color === "white" ? "белыми" : "чёрными"} · ${date(r.date)}${r.opening ? ` · ${esc(r.opening)}` : ""}</small></span>
       <span class="hrev">${r.review?.state === "done" ? "разобрана" : ""}</span></button>`).join("");
   return `<div class="ghist">
-    <div class="hist-head"><h3>Мои партии</h3>${h.fetching ? `<span class="hint">скачиваю новые…</span>` : `<button type="button" class="ibtn" id="hist-refresh" aria-label="Скачать новые партии с Lichess" title="Скачать новые партии с Lichess">${ICON.refresh}</button>`}</div>
+    <div class="hist-head"><h3>Мои партии</h3>${h.fetching ? `<span class="hint">скачиваю новые…</span>` : `<button type="button" class="ibtn" id="hist-refresh" aria-label="Скачать новые партии" title="Скачать новые партии">${ICON.refresh}</button>`}</div>
     <div class="hlist">${rows || `<p class="hint">${h.error ? "Не удалось загрузить список." : "Партий пока нет."}</p>`}</div>
     ${h.games.length < h.total ? `<button type="button" class="btn quiet" id="hist-more">Показать ещё · ${h.total - h.games.length}</button>` : ""}</div>`;
 }

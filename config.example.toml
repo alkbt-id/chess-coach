@@ -6,6 +6,10 @@
 # Пусто — берётся аккаунт, которым ты вошёл в Lichess в приложении (вкладка «Игра»).
 lichess_user = ""
 
+# Ник на chess.com. Если вписать — партии оттуда тоже скачиваются и разбираются наравне с партиями Lichess.
+# Пусто — chess.com не используется.
+chesscom_user = ""
+
 # Путь к Stockfish. Пусто — ищется в PATH, в /opt/homebrew/bin и /usr/local/bin.
 stockfish = ""
 

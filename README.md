@@ -2,7 +2,7 @@
 
 **Личный шахматный тренер для macOS: разбор своих партий со Stockfish, задачи из своих же ошибок и Claude в чате рядом с доской.**
 
-Приложение скачивает ваши партии с Lichess, прогоняет каждый ход через Stockfish, находит, где вы зеваете, и превращает эти позиции в задачи. Рядом с доской — чат с Claude: он видит ту же позицию, проверяет варианты движком и сам показывает их на доске.
+Приложение скачивает ваши партии с Lichess (и с chess.com, если указать ник), прогоняет каждый ход через Stockfish, находит, где вы зеваете, и превращает эти позиции в задачи. Рядом с доской — чат с Claude: он видит ту же позицию, проверяет варианты движком и сам показывает их на доске.
 
 ## Что умеет
 
@@ -38,6 +38,7 @@ open ~/Applications/Шахматный\ тренер.app
 Остальное — по желанию: скопируйте [config.example.toml](config.example.toml) в `~/Library/Application Support/ChessCoach/config.toml` и заполните нужные строки. По умолчанию все они пустые.
 
 - `lichess_user` — ник на Lichess. Нужен, если не хотите входить в Lichess в приложении;
+- `chesscom_user` — ник на chess.com: партии оттуда скачиваются и разбираются наравне с партиями Lichess (через открытый API chess.com, без входа);
 - `stockfish` — путь к Stockfish, если он не в `/opt/homebrew/bin` или `/usr/local/bin`;
 - `about` — пара слов о себе для Claude в чате.
 
@@ -46,7 +47,7 @@ open ~/Applications/Шахматный\ тренер.app
 Задачи строятся из ваших партий в три шага, четвёртый печатает сводку ошибок. Всё это запускается из приложения (фоновые задания) или из терминала:
 
 ```bash
-uv run scripts/fetch_games.py    # новые партии с Lichess → lichess/games.ndjson
+uv run scripts/fetch_games.py    # новые партии с Lichess и chess.com → lichess/games.ndjson
 uv run scripts/analyze.py        # Stockfish по каждому ходу → analysis/moves.jsonl
 uv run scripts/make_puzzles.py   # задачи из ошибок → puzzles.json
 uv run scripts/report.py         # сводка: точность, ошибки по фазам и по времени

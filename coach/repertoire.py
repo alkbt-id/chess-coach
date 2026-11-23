@@ -51,7 +51,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import board, openings, review, scenes
+from . import board, config, openings, review, scenes
 from .board import DATA, S, broadcast, load_json, save_json
 from .engine import STOCKFISH
 from .lichess import API, HEADERS
@@ -115,7 +115,7 @@ def games() -> list[dict]:
         out.append({"id": g["id"], "color": s["color"], "result": {"win": 1.0, "draw": 0.5}.get(s["result"], 0.0),
                     "ucis": ucis, "keys": set(keys), "theme": theme((g.get("opening") or {}).get("name")),
                     "date": s["date"], "opp": s["opp"], "oppRating": s["oppRating"], "outcome": s["result"],
-                    "url": f"https://lichess.org/{g['id']}/{s['color']}"})
+                    "url": config.game_url(g["id"], s["color"])})
     _games.update(src=src, list=out)
     return out
 

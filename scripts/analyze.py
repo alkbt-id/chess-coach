@@ -1,6 +1,7 @@
 """Run Stockfish over every move of the user's rated standard games.
 
-Input:  lichess/games.ndjson of the data folder (Lichess API export; data folder: coach/config.py)
+Input:  lichess/games.ndjson of the data folder (Lichess API export + chess.com games in the same shape;
+        data folder: coach/config.py)
 Output: analysis/moves.jsonl — one line per ply with eval before/after,
         best move and the player's win-chance loss.
 """
@@ -17,10 +18,11 @@ import chess.engine
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from coach.config import GAMES, NO_USER, lichess_user, stockfish
+from coach.config import GAMES, NO_USER, has_user, stockfish, user_color
 from coach.config import MOVES as OUT
 
-USER = lichess_user() or sys.exit(NO_USER)
+if not has_user():
+    sys.exit(NO_USER)
 STOCKFISH = stockfish()
 NODES = 400_000
 WORKERS = 14
@@ -50,7 +52,7 @@ def engine() -> chess.engine.SimpleEngine:
 def analyse_game(game: dict) -> list[dict]:
     board = chess.Board()
     sans = game["moves"].split()
-    user_white = game["players"]["white"].get("user", {}).get("id") == USER
+    user_white = user_color(game) == "white"
     clocks = game.get("clocks", [])
     evals = []  # white POV centipawns, one per position (len = plies + 1)
     bests = []
@@ -109,7 +111,7 @@ def analyse_game(game: dict) -> list[dict]:
 
 def main():
     games = [json.loads(line) for line in GAMES.open()]
-    games = [g for g in games if g.get("rated") and g["variant"] == "standard" and g.get("moves")]
+    games = [g for g in games if g.get("rated") and g["variant"] == "standard" and g.get("moves") and user_color(g)]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     # incremental: games already in moves.jsonl are kept, only new ones are analysed
     done_ids = {json.loads(line)["game"] for line in OUT.open()} if OUT.exists() else set()

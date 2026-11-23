@@ -9,9 +9,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from coach.config import GAMES, MOVES, NO_USER, lichess_user
+from coach.config import GAMES, MOVES, NO_USER, has_user, user_color
 
-USER = lichess_user() or sys.exit(NO_USER)
+if not has_user():
+    sys.exit(NO_USER)
 
 # Lichess thresholds, in win-percent points lost by one move.
 INACC, MISTAKE, BLUNDER = 5, 10, 15
@@ -48,7 +49,7 @@ def main():
 
     def result(gid):
         g = games[gid]
-        side = "white" if g["players"]["white"].get("user", {}).get("id") == USER else "black"
+        side = user_color(g) or "black"
         w = g.get("winner")
         return side, ("D" if w is None else "W" if w == side else "L")
 

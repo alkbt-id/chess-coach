@@ -118,8 +118,8 @@ def scene(sid: str, game) -> dict:
         board = game.board()
     except ValueError as e:
         raise SceneError(f"неверная начальная позиция в PGN: {e}") from None
-    user = config.lichess_user()
-    color = "black" if user and _name(h, "Black").lower() == user and _name(h, "White").lower() != user else "white"
+    me = {u for u in (config.lichess_user(), config.chesscom_user()) if u}
+    color = "black" if _name(h, "Black").lower() in me and _name(h, "White").lower() not in me else "white"
     sc = scenes.new_scene(sid, title_of(h), board.fen(), color, comment=_lead(h, game))
     sc["root"]["shapes"] = _shapes(game)
     stack = [(game, sc["root"], board)]

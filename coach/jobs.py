@@ -1,5 +1,5 @@
 """Background jobs started from the app (by the user or by Claude in the chat):
-fetch new Lichess games, analyse them with Stockfish, build puzzles, print the error report.
+fetch new Lichess and chess.com games, analyse them with Stockfish, build puzzles, print the error report.
 One job runs at a time — they all load the CPU. Progress is pushed to the windows over SSE.
 """
 
@@ -14,7 +14,7 @@ from .config import ROOT
 
 PY = sys.executable
 STEPS = {
-    "fetch_games": ("Скачать новые партии с Lichess", "scripts/fetch_games.py"),
+    "fetch_games": ("Скачать новые партии (Lichess, chess.com)", "scripts/fetch_games.py"),
     "analyze": ("Разобрать новые партии Stockfish", "scripts/analyze.py"),
     "make_puzzles": ("Составить задачи из ошибок", "scripts/make_puzzles.py"),
     "report": ("Отчёт по ошибкам", "scripts/report.py"),

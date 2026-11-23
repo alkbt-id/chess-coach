@@ -28,10 +28,11 @@ import chess.engine
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from coach import maia
-from coach.config import GAMES, MOVES, NO_USER, lichess_user, stockfish
+from coach.config import GAMES, MOVES, NO_USER, has_user, stockfish, user_color
 from coach.config import PUZZLES as OUT
 
-USER = lichess_user() or sys.exit(NO_USER)
+if not has_user():
+    sys.exit(NO_USER)
 STOCKFISH = stockfish()
 NODES = 250_000
 WORKERS = 14
@@ -134,7 +135,7 @@ def main():
     tasks = []
     for gid, rows in by_game.items():
         g = games[gid]
-        color = "white" if g["players"]["white"].get("user", {}).get("id") == USER else "black"
+        color = user_color(g) or "black"
         opp = g["players"]["black" if color == "white" else "white"]
         for i, r in enumerate(rows):
             if not r["is_user"]:

@@ -2,7 +2,7 @@
 games and the game becomes a diagram of the analysis board with ?! / ? / ?? on the inaccuracies,
 mistakes and blunders, the better line as a variation and a summary for both sides.
 
-Games come from the user's history (config.GAMES, refreshed by the fetch_games job) or
+Games come from the user's history (config.GAMES: Lichess and chess.com, refreshed by the fetch_games job) or
 from a game just played in the app (coach/live.py). Reviews never run during a live game (S.lock).
 """
 
@@ -36,9 +36,13 @@ class ReviewError(ValueError):
     pass
 
 
-def _my_color(players: dict) -> str:
-    ids = {((players.get(c) or {}).get("user") or {}).get("id", "").lower(): c for c in ("white", "black")}
-    for who in (config.lichess_user(), (ACCOUNT.user() or "").lower()):
+def _my_color(g: dict) -> str:
+    if color := config.user_color(g):
+        return color
+    if g.get("site") != config.CHESSCOM:  # a Lichess game of the app's login, when lichess_user names another account
+        players = g.get("players") or {}
+        ids = {((players.get(c) or {}).get("user") or {}).get("id", "").lower(): c for c in ("white", "black")}
+        who = (ACCOUNT.user() or "").lower()
         if who and who in ids:  # "" is the id of an AI opponent
             return ids[who]
     return "white"
@@ -74,15 +78,15 @@ def _players(g: dict) -> dict:
 
 
 def _summary(g: dict) -> dict:
-    """A stored Lichess game -> one row of the history list."""
+    """A stored game (Lichess or chess.com) -> one row of the history list."""
     players = g.get("players", {})
-    color = _my_color(players)
+    color = _my_color(g)
     mine, opp = players.get(color, {}), players.get("black" if color == "white" else "white", {})
     winner = g.get("winner")
     clock = g.get("clock") or {}
     return {
-        "id": g["id"], "date": g.get("createdAt"), "color": color, "rated": g.get("rated"), "speed": g.get("speed"),
-        "tc": f"{clock['initial'] // 60}+{clock['increment']}" if clock else "",
+        "id": g["id"], "site": g.get("site") or "lichess", "date": g.get("createdAt"), "color": color, "rated": g.get("rated"), "speed": g.get("speed"),
+        "tc": f"{clock['initial'] // 60}+{clock['increment']}" if clock else "по переписке" if g.get("speed") == "correspondence" else "",
         "opp": (opp.get("user") or {}).get("name") or (f"Компьютер, уровень {opp['aiLevel']}" if opp.get("aiLevel") else "?"),
         "oppRating": opp.get("rating"), "rating": mine.get("rating"), "diff": mine.get("ratingDiff"),
         "result": "draw" if not winner else ("win" if winner == color else "loss"), "status": g.get("status"),
@@ -105,7 +109,7 @@ def _live_summary(lg) -> dict:
 
 
 def reviewed() -> dict[str, dict]:
-    """Lichess game id -> its review diagram: {scene, state}."""
+    """Game id (Lichess or chess.com) -> its review diagram: {scene, state}."""
     out = {}
     for sc in S.study["scenes"]:
         gid = (sc.get("game") or {}).get("lichess")
@@ -126,7 +130,7 @@ def history(offset: int = 0, limit: int = 30) -> dict:
 
 
 async def refresh() -> None:
-    """New games from Lichess into games.ndjson (the background fetch job)."""
+    """New games from Lichess and chess.com into games.ndjson (the background fetch job)."""
     if not any(j.status == "running" for j in jobs.JOBS.values()):
         await jobs.start("fetch_games")
 
@@ -178,7 +182,7 @@ async def start(gid: str) -> dict:
             src = _game_source(gid)
             sc["title"] = _title(src)
             sc["game"] = {**sc["game"], "result": src["result"], "status": src["status"],
-                          "url": f"https://lichess.org/{gid}/{src['color']}", "opening": src.get("opening", ""),
+                          "url": config.game_url(gid, src["color"]), "opening": src.get("opening", ""),
                           "players": src["players"]}
     if sc is None:
         src = _game_source(gid)
@@ -187,7 +191,7 @@ async def start(gid: str) -> dict:
                               comment="Stockfish разбирает партию…")
         scenes.add_moves(sc, sc["root"], src["moves"], by="game")
         sc["game"] = {"lichess": gid, "color": src["color"], "result": src["result"], "status": src["status"],
-                      "url": f"https://lichess.org/{gid}/{src['color']}", "opening": src.get("opening", ""),
+                      "url": config.game_url(gid, src["color"]), "opening": src.get("opening", ""),
                       "players": src["players"]}
         S.study["scenes"].append(sc)
     S.study["current"] = sc["id"]

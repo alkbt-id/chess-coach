@@ -33,7 +33,7 @@ from claude_agent_sdk import (
     tool,
 )
 
-from . import board, config, jobs, repertoire
+from . import board, chesscom, config, jobs, repertoire
 from .board import DATA, S, broadcast, load_json, save_json
 from .config import ROOT
 from .scenes import SceneError
@@ -99,7 +99,8 @@ so while one is on every board tool is refused and the chat is closed. Never hel
 after it ends, its moves are a normal diagram you can review.
 
 ## Data and jobs
-- The user's data is outside the project, in <<HOME>>: lichess/games.ndjson (games),
+- The user's data is outside the project, in <<HOME>>: lichess/games.ndjson (games — from Lichess and, when
+  chesscom_user is set in config.toml, from chess.com: those have `"site": "chesscom"`, a `url` and ids cc_<n>/ccd_<n>),
   analysis/moves.jsonl (Stockfish per move), puzzles.json (puzzles), config.toml (settings).
   The jobs are scripts/*.py in the project (fetch_games, analyze, make_puzzles, report).
 - Long work runs as a background job: `run_job` (fetch_games, analyze, make_puzzles, update = all three, report);
@@ -108,19 +109,26 @@ after it ends, its moves are a normal diagram you can review.
 
 
 def user_line() -> str:
-    """Who the user is, for Claude: the Lichess account with its ratings and the `about` note from config.toml."""
-    name = config.lichess_user()
-    if not name:
+    """Who the user is, for Claude: the Lichess account and the chess.com nick with their ratings, and the `about`
+    note from config.toml."""
+    name, cc = config.lichess_user(), config.chesscom_user()
+    if not name and not cc:
         return "User: Lichess account not known yet (not signed in to Lichess in the app, no lichess_user in config.toml)."
-    prof = load_json(config.PROFILE, {})
-    if (prof.get("id") or "").lower() != name:
-        prof = {}  # the profile of another account, before fetch_games refreshes it
-    perfs = prof.get("perfs") or {}
-    ratings = [f"{k} {p['rating']}" for k in ("bullet", "blitz", "rapid", "classical", "puzzle")
-               if (p := perfs.get(k)) and p.get("games")]
+    accounts = []
+    if name:
+        prof = load_json(config.PROFILE, {})
+        if (prof.get("id") or "").lower() != name:
+            prof = {}  # the profile of another account, before fetch_games refreshes it
+        perfs = prof.get("perfs") or {}
+        ratings = [f"{k} {p['rating']}" for k in ("bullet", "blitz", "rapid", "classical", "puzzle")
+                   if (p := perfs.get(k)) and p.get("games")]
+        accounts.append(f"Lichess {prof.get('username') or name}" + "".join(f", {r}" for r in ratings))
+    if cc:
+        stats = load_json(config.CHESSCOM_STATS, {})
+        ratings = chesscom.ratings(stats) if (stats.get("username") or "").lower() == cc else {}
+        accounts.append(f"chess.com {cc}" + "".join(f", {k} {v}" for k, v in ratings.items()))
     about = config.about().rstrip(".")
-    return (f"User: Lichess {prof.get('username') or name}" + "".join(f", {r}" for r in ratings)
-            + (f" — {about}" if about else "") + ".")
+    return "User: " + "; ".join(accounts) + (f" — {about}" if about else "") + "."
 
 
 def summarize_input(name: str, inp: dict) -> str:
@@ -279,7 +287,7 @@ def make_tools(chat_id: str):
     async def puzzles(args):
         return await call("puzzles", args)
 
-    @tool("run_job", "Start a background job: fetch_games (new Lichess games), analyze (Stockfish over new games), make_puzzles "
+    @tool("run_job", "Start a background job: fetch_games (new Lichess and chess.com games), analyze (Stockfish over new games), make_puzzles "
           "(puzzles from new errors), update (all three), report (error statistics). Returns at once; you get a message when it ends.",
           _schema({"kind": {"type": "string", "enum": list(jobs.KINDS)}}, ["kind"]))
     async def run_job(args):

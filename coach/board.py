@@ -14,7 +14,7 @@ from pathlib import Path
 import anyio
 import chess
 
-from . import explain, history, pgnfile, scenes
+from . import config, explain, history, pgnfile, scenes
 from .config import DATA, PUZZLES
 from .engine import ENGINE
 from .scenes import SceneError
@@ -433,7 +433,7 @@ def puzzle_summary(p: dict, pz: dict) -> dict:
         "side_to_move": "white" if board.turn else "black",
         "diagram": str(board),
         "opponent_last_move": p.get("lastSan"),
-        "game": f"https://lichess.org/{p['game']}/{p['color']}#{p['ply'] - 1}",
+        "game": config.game_url(p["game"], p["color"], p["ply"] - 1),
         "played_in_game": {"move": p["playedSan"], "win_pct": p["moves"][p["played"]][0], "line": line(p["played"])},
         "best": {"move": san(p["best"]), "win_pct": bw, "line": line(p["best"])},
         "top_moves": [{"move": san(u), "win_pct": m[0]} for u, m in top],
