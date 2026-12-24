@@ -56,7 +56,7 @@ async def _emit(job: Job) -> None:
 
 
 async def start(kind: str, chat: str | None = None) -> Job:
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         raise ValueError(f"unknown job {kind!r}; one of: {', '.join(KINDS)}")
     busy = [j for j in JOBS.values() if j.status == "running"]
     if busy:
