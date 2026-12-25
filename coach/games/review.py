@@ -62,9 +62,10 @@ def stored_games() -> list[dict]:
         return []
     if _cache["mtime"] != mtime:
         games = []
-        for line in GAMES.open():
-            with contextlib.suppress(ValueError):
-                games.append(json.loads(line))
+        with GAMES.open() as stream:
+            for line in stream:
+                with contextlib.suppress(ValueError):
+                    games.append(json.loads(line))
         _cache.update(mtime=mtime, games=sorted(games, key=lambda g: -g.get("createdAt", 0)))
     return _cache["games"]
 
@@ -121,14 +122,19 @@ def reviewed() -> dict[str, dict]:
 
 
 def history(offset: int = 0, limit: int = 30) -> dict:
-    rows = [_summary(g) for g in stored_games() if g.get("variant", "standard") == "standard"]
-    known = {r["id"] for r in rows}
+    stored = [g for g in stored_games() if g.get("variant", "standard") == "standard"]
+    known = {g["id"] for g in stored}
     fresh = [_live_summary(g) for g in live.L.games.values() if not g.playing and g.id not in known and g.moves()]
-    rows = sorted(fresh, key=lambda r: -r["date"]) + rows
+    # Summarizing a game reads the account settings. Only do it for the requested page.
+    fresh.sort(key=lambda r: -r["date"])
+    total = len(fresh) + len(stored)
+    page = range(total)[offset:offset + limit]
+    rows = [fresh[i] if i < len(fresh) else _summary(stored[i - len(fresh)]) for i in page]
     done = reviewed()
-    for r in rows[offset:offset + limit]:
+    for r in rows:
         r["review"] = done.get(r["id"])
-    return {"total": len(rows), "games": rows[offset:offset + limit], "fetching": any(j.status == "running" and j.kind == "fetch_games" for j in jobs.JOBS.values())}
+    return {"total": total, "games": rows,
+            "fetching": any(j.status == "running" and j.kind == "fetch_games" for j in jobs.JOBS.values())}
 
 
 async def refresh() -> None:
@@ -138,7 +144,7 @@ async def refresh() -> None:
 
 
 # ---------------- one game -> a diagram ----------------
-def _game_source(gid: str) -> dict:
+def game_source(gid: str) -> dict:
     """Moves and players of a game: one just played in the app, else the stored history."""
     lg = live.L.games.get(gid)
     if lg is not None and lg.moves():
@@ -181,13 +187,13 @@ async def start(gid: str) -> dict:
     sc = next((x for x in S.study["scenes"] if have and x["id"] == have["scene"]), None)
     if sc is not None and "review" not in sc:  # made by the first version (moves only): bring title and game data up to date
         with contextlib.suppress(ReviewError):
-            src = _game_source(gid)
+            src = game_source(gid)
             sc["title"] = _title(src)
             sc["game"] = {**sc["game"], "result": src["result"], "status": src["status"],
                           "url": config.game_url(gid, src["color"]), "opening": src.get("opening", ""),
                           "players": src["players"]}
     if sc is None:
-        src = _game_source(gid)
+        src = game_source(gid)
         S.study["seq"] += 1
         sc = scenes.new_scene(f"s{S.study['seq']}", _title(src), src["start"], src["color"],
                               comment="Stockfish разбирает партию…")

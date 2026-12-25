@@ -313,13 +313,6 @@ async def chat_stop(request: Request):
 
 
 @guarded
-async def chat_perm(request: Request):
-    b = await body(request)
-    await CHATS.answer(request.path_params["cid"], b["req"], bool(b.get("allow")), bool(b.get("always")))
-    return JSONResponse({"ok": True})
-
-
-@guarded
 async def chat_delete(request: Request):
     await CHATS.delete(request.path_params["cid"])
     return JSONResponse({"ok": True})
@@ -582,7 +575,6 @@ app = Starlette(
         Route("/api/chat/{cid}/send", chat_send, methods=["POST"]),
         Route("/api/chat/{cid}/config", chat_config, methods=["POST"]),
         Route("/api/chat/{cid}/stop", chat_stop, methods=["POST"]),
-        Route("/api/chat/{cid}/permission", chat_perm, methods=["POST"]),
         Route("/api/chat/{cid}/delete", chat_delete, methods=["POST"]),
         Route("/api/chat/{cid}/close", chat_close, methods=["POST"]),
         Route("/api/chat/{cid}/bind", chat_bind, methods=["POST"]),

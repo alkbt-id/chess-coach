@@ -61,7 +61,6 @@ from ..games.lichess import API, HEADERS
 from . import openings
 
 FILE = DATA / "repertoire.json"
-CHATS_DIR = DATA / "chats"
 COLORS = ("white", "black")
 TREE = {"white": "rep-white", "black": "rep-black"}
 TITLE = {"white": "За белых", "black": "За чёрных"}
@@ -523,9 +522,8 @@ class Repertoire:
         out += "\n### Notes so far (general)\n" + (self.notes("general") or "(empty)")
         out += f"\n### Notes so far (section {sec['id']})\n" + (self.notes(sec["id"]) or "(empty: this is the first lesson)")
         if behind:
-            out += ("\n### Lessons not in the notes yet\nTheir notes update was cut off. Before your first answer read their "
-                    "transcripts (JSON, entries of kind user/assistant) and fold them into the notes with repertoire_notes:\n")
-            out += "\n".join(f"- «{CHATS.chats[c].title}»: {CHATS_DIR / (c + '.json')}" for c in behind)
+            out += ("\n### Lessons not in the notes yet\nTheir notes update was cut off. Before your first answer, "
+                    "read lessons_to_catch_up in this section's repertoire_state and fold them into the notes with repertoire_notes.")
         return out + "\n"
 
     # ---- edits shared by the UI and Claude ----
@@ -826,7 +824,7 @@ def _err(msg: str) -> dict:
 
 
 def _schema(props: dict, required: list[str] | None = None) -> dict:
-    return {"type": "object", "properties": props, "required": required or []}
+    return {"type": "object", "properties": props, "required": required or [], "additionalProperties": False}
 
 
 SECTION = {"type": "string", "description": "Section id ('r3', see repertoire_state); default: this lesson's section."}
@@ -870,6 +868,14 @@ def tools(chat_id: str) -> list:
                 "own_puzzles": len(REP.own_puzzles(sec)),
                 "games_vs_tree": _games_vs_tree(REP.games_report(sec)),
             }
+            # Only this lesson's missed conversations, selected by prompt(), never a path or chat id from Claude.
+            if sec is REP.lesson_section(chat_id) and (behind := REP.d["lessons"][chat_id].get("catchup")):
+                from ..chat.chat import CHATS
+                out["section"]["lessons_to_catch_up"] = [
+                    [{"role": e["kind"], "text": e["text"]} for e in CHATS.chats[cid].entries
+                     if e["kind"] in ("user", "assistant")]
+                    for cid in behind if cid in CHATS.chats
+                ]
         return out
 
     async def add(args):

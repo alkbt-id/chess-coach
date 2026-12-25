@@ -3112,10 +3112,11 @@ const ch = { list: [], cur: null, entries: new Map(), models: [], efforts: [], o
 const TOOL_LABEL = {
   board_state: "Смотрит на доску", show: "Показывает позицию", add_line: "Добавляет вариант", annotate: "Пишет комментарий на доске",
   goto: "Переводит доску", edit: "Правит дерево вариантов", analyse: "Считает Stockfish", puzzles: "Смотрит задачи",
-  run_job: "Запускает обработку", job_status: "Проверяет обработку",
+  games: "Смотрит партии", run_job: "Запускает обработку", job_status: "Проверяет обработку",
   repertoire_state: "Смотрит репертуар", repertoire_add: "Записывает ходы в репертуар", repertoire_edit: "Правит репертуар",
   repertoire_section: "Правит разделы репертуара", repertoire_notes: "Пишет конспект",
   repertoire_chapter: "Пишет главу и проверяет линии", opening_explorer: "Смотрит базу Lichess", repertoire_play: "Начинает партию с движком",
+  // Older transcripts can still contain Claude Code tools and permission decisions.
   Read: "Читает файл", Bash: "Команда", Grep: "Ищет в файлах", Glob: "Ищет файлы", Write: "Пишет файл", Edit: "Правит файл",
   WebFetch: "Открывает страницу", WebSearch: "Ищет в интернете", Task: "Помощник", Agent: "Помощник",
 };
@@ -3344,11 +3345,7 @@ function entryHtml(e) {
       return `<div class="msg-tool" data-eid="${e.id}"><span class="st${e.status === "error" ? " err" : ""}">${st}</span><span>${esc(TOOL_LABEL[short] || short)}${detail}${err}</span></div>`;
     }
     case "permission": {
-      const body = e.state === "pending"
-        ? `<div class="actions"><button type="button" class="btn small primary" data-perm="${e.req}" data-allow="1">Разрешить</button>
-           ${e.always_label ? `<button type="button" class="btn small" data-perm="${e.req}" data-allow="1" data-always="1">Всегда для ${esc(e.always_label)}</button>` : ""}
-           <button type="button" class="btn small" data-perm="${e.req}" data-allow="0">Запретить</button></div>`
-        : `<div class="state">${e.state === "allowed" ? "✓ разрешено" : "✗ запрещено"}</div>`;
+      const body = `<div class="state">${e.state === "allowed" ? "✓ разрешено" : "✗ запрещено"}</div>`;
       const what = e.what ? `<div class="perm-what">${esc(e.what)}</div>` : "";
       const code = e.what ? `<details><summary>показать команду</summary><code>${esc(e.summary)}</code></details>` : `<code>${esc(e.summary)}</code>`;
       return `<div class="msg-perm" data-eid="${e.id}"><div>Claude хочет: <b>${esc(TOOL_LABEL[e.tool] || e.tool)}</b></div>${what}${code}${body}</div>`;
@@ -3523,9 +3520,7 @@ $("#chats-pop").addEventListener("click", (e) => {
 document.addEventListener("click", (e) => { if (!e.target.closest("#chats-pop, #chat-hist")) $("#chats-pop").hidden = true; });
 $("#chat-log").addEventListener("click", (e) => {
   const q = e.target.closest("[data-q]");
-  if (q) { sendChat(q.dataset.q); return; }
-  const p = e.target.closest("[data-perm]");
-  if (p) post(`/api/chat/${ch.cur}/permission`, { req: p.dataset.perm, allow: p.dataset.allow === "1", always: !!p.dataset.always });
+  if (q) sendChat(q.dataset.q);
 });
 $("#chat-form").addEventListener("submit", (e) => {
   e.preventDefault();
