@@ -1,10 +1,10 @@
 """Download the user's new games into lichess/games.ndjson of the data folder: from Lichess (public API, no token)
 the games played since the newest stored Lichess game, from chess.com (when chesscom_user is set in config.toml)
-those of the months since the newest stored chess.com game, in the same shape (coach/chesscom.py).
+those of the months since the newest stored chess.com game, in the same shape (coach/games/chesscom.py).
 Refreshes the profiles too.
 
 Output: appends to lichess/games.ndjson, rewrites lichess/profile.json and chesscom/stats.json
-(data folder: coach/config.py).
+(data folder: coach/common/config.py).
 """
 
 import json
@@ -15,8 +15,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from coach import chesscom
-from coach.config import CHESSCOM, GAMES, NO_USER, PROFILE, chesscom_user, lichess_user
+from coach.common.config import CHESSCOM, GAMES, NO_USER, PROFILE, chesscom_user, lichess_user
+from coach.games import chesscom
 
 USER = lichess_user()
 CC_USER = chesscom_user()

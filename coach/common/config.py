@@ -7,12 +7,12 @@ repository (each git worktree) sees the same games, chats and Lichess login:
                 repertoire with its chapters, the Lichess opening explorer's answers (explorer.json) and the
                 checks of lines to learn (linechecks.json)
   lichess/      games.ndjson and profile.json (scripts/fetch_games.py); games.ndjson holds the chess.com games
-                too, turned into the same shape (coach/chesscom.py)
+                too, turned into the same shape (coach/games/chesscom.py)
   chesscom/     stats.json — the chess.com ratings, when chesscom_user is set
   analysis/     moves.jsonl (scripts/analyze.py)
   puzzles.json  puzzles from the user's mistakes (scripts/make_puzzles.py)
-  maia/         the Maia net that rates how hard each puzzle is (scripts/fetch_maia.sh, coach/maia.py)
-  tls/          the https certificate for the iPad (coach/lan.py), if set up
+  maia/         the Maia net that rates how hard each puzzle is (scripts/fetch_maia.sh, coach/puzzles/maia.py)
+  tls/          the https certificate for the iPad (coach/entry/lan.py), if set up
 COACH_HOME moves all of it; COACH_DATA moves only app/ (a test server with its own state and the real games).
 
 Every key of config.toml is optional and empty by default:
@@ -31,7 +31,7 @@ import shutil
 import tomllib
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent
 HOME = Path(os.environ.get("COACH_HOME") or "~/Library/Application Support/ChessCoach").expanduser()
 DATA = Path(os.environ.get("COACH_DATA") or HOME / "app")
 FILE = HOME / "config.toml"
@@ -63,7 +63,7 @@ def lichess_user() -> str:
     """Lichess id (lowercase) of the player: config.toml, else the app's Lichess login, else ""."""
     user = _get("lichess_user")
     if not user:
-        try:  # the login coach/lichess.py keeps; read directly, so scripts need no app imports
+        try:  # the login coach/games/lichess.py keeps; read directly, so scripts need no app imports
             user = json.loads((DATA / "lichess.json").read_text()).get("user") or ""
         except OSError, ValueError:
             user = ""
@@ -121,7 +121,7 @@ def stockfish() -> str:
 
 
 def lc0() -> str:
-    """Path to lc0 (runs Maia, coach/maia.py); "" when it is not installed."""
+    """Path to lc0 (runs Maia, coach/puzzles/maia.py); "" when it is not installed."""
     return _binary("lc0")
 
 

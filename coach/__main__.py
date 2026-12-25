@@ -2,7 +2,7 @@
 
 A test server next to the user's real app, with its own data folder:
     python -m coach --home <test folder> --port 8738
-With tls/ in the data folder it also serves the home network over https (coach/lan.py).
+With tls/ in the data folder it also serves the home network over https (coach/entry/lan.py).
 """
 
 import argparse
@@ -23,8 +23,8 @@ def main() -> None:
 
     import uvicorn  # imported only now: coach.config and coach.server read the environment on import
 
-    from . import lan
-    from .server import PORT, app
+    from .entry import lan
+    from .entry.server import PORT, app
 
     async def serve() -> None:
         local = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning"))

@@ -1,4 +1,4 @@
-"""Opening names for positions: the Lichess opening table (coach/openings.tsv, lichess-org/chess-openings,
+"""Opening names for positions: the Lichess opening table (coach/openings/openings.tsv, lichess-org/chess-openings,
 CC0 public domain) — ECO code, English name and the moves of every named line.
 
 A position gets the name of the line that ends in it (any move order). The family is the part of the name
@@ -40,7 +40,7 @@ RU = {
     "King's Indian Attack": "Староиндийское нападение", "Bird Opening": "Дебют Берда", "Nimzo-Larsen Attack": "Дебют Ларсена",
     "Polish Opening": "Польское начало", "Hungarian Opening": "Венгерское начало", "Grob Opening": "Дебют Гроба",
     "Van Geet Opening": "Дебют ван Гета", "Hippopotamus Defense": "Защита «Бегемот»",
-    # variations that are sections of their own (coach/repertoire.py: the variation of a too wide family)
+    # variations that are sections of their own (coach/openings/repertoire.py: the variation of a too wide family)
     "King's Pawn Game: Wayward Queen Attack": "Ранний выпад ферзя (2.Qh5)",
     "Queen's Pawn Game: Chigorin Variation": "Вариант Чигорина (2.Nf3 Nc6)",
     "Queen's Pawn Game: Colle System": "Система Колле", "Queen's Pawn Game: Zukertort Variation": "Система Цукерторта",

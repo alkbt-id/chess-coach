@@ -1,7 +1,7 @@
 """The opening repertoire — the «Репертуар» mode: what the user plays, as two move trees, «За белых» and
 «За чёрных», with named sections (openings), lessons and Claude's notes.
 
-- A tree is a board in the scene format of coach/scenes.py, kept in app/repertoire.json, not in scenes.json:
+- A tree is a board in the scene format of coach/board/scenes.py, kept in app/repertoire.json, not in scenes.json:
   board.py finds and saves it through board.EXTERNAL, so the window's tree view and its edits (moves, promote,
   delete) work on it as on any board. Its moves are the ones the user decided to play ("by": "user" or
   "claude"); "by": "games" marks the way to a section taken from the user's games.
@@ -51,11 +51,14 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from . import board, config, openings, review, scenes
-from .board import DATA, S, broadcast, load_json, save_json
-from .engine import STOCKFISH
-from .lichess import API, HEADERS
-from .scenes import SceneError
+from ..board import board, scenes
+from ..board.board import DATA, S, broadcast, load_json, save_json
+from ..board.scenes import SceneError
+from ..common import config
+from ..engine.engine import STOCKFISH
+from ..games import review
+from ..games.lichess import API, HEADERS
+from . import openings
 
 FILE = DATA / "repertoire.json"
 COLORS = ("white", "black")
@@ -251,7 +254,7 @@ class Repertoire:
 
     # ---- what the window gets ----
     def public(self, trees: bool = True) -> dict:
-        from .chat import CHATS
+        from ..chat.chat import CHATS
         if trees:  # the window's first load: sections from the games, if there are none yet
             self.ensure_seeded()
         order: dict[tuple, int] = {}
@@ -462,7 +465,7 @@ class Repertoire:
 
     async def ask_notes(self, chat) -> None:
         """Ask the lesson's Claude to bring the notes up to date (a hidden request; the chat shows a short note)."""
-        from .chat import CHATS
+        from ..chat.chat import CHATS
         les = self.d["lessons"][chat.id]
         les["asked"] = time.time()
         self.save()
@@ -472,7 +475,7 @@ class Repertoire:
 
     async def tick(self) -> None:
         """A lesson quiet for IDLE seconds with something new in it gets its notes updated."""
-        from .chat import CHATS
+        from ..chat.chat import CHATS
         if S.lock:
             return
         now = time.time()
@@ -495,7 +498,7 @@ class Repertoire:
 
     # ---- lessons ----
     async def new_lesson(self, sid: str, model: str | None = None, effort: str | None = None):
-        from .chat import CHATS
+        from ..chat.chat import CHATS
         self.section(sid)
         chat = await CHATS.create(model, effort)
         self.d["lessons"][chat.id] = {"section": sid, "created": time.time(), "notes_at": time.time()}
@@ -508,7 +511,7 @@ class Repertoire:
         sec = self.lesson_section(chat_id)
         if sec is None:
             return REP_PROMPT
-        from .chat import CHATS
+        from ..chat.chat import CHATS
         path = san_path(scenes.path_of(self.trees[sec["color"]], sec["node"]))
         behind = [cid for cid, les in self.d["lessons"].items() if les["section"] == sec["id"] and cid != chat_id
                   and cid in CHATS.chats and self.notes_due(CHATS.chats[cid])]
@@ -650,8 +653,8 @@ class LineChecks:
             self.running.pop(key, None)
 
     async def _check(self, color: str, ucis: list[str], base: str | None) -> dict:
+        from ..engine.engine import ENGINE
         from . import explorer
-        from .engine import ENGINE
         side = chess.WHITE if color == "white" else chess.BLACK
         boards = [chess.Board()]
         for u in ucis:
@@ -867,7 +870,7 @@ def tools(chat_id: str) -> list:
             }
             # Only this lesson's missed conversations, selected by prompt(), never a path or chat id from Claude.
             if sec is REP.lesson_section(chat_id) and (behind := REP.d["lessons"][chat_id].get("catchup")):
-                from .chat import CHATS
+                from ..chat.chat import CHATS
                 out["section"]["lessons_to_catch_up"] = [
                     [{"role": e["kind"], "text": e["text"]} for e in CHATS.chats[cid].entries
                      if e["kind"] in ("user", "assistant")]

@@ -13,7 +13,8 @@ import re
 import chess
 import chess.pgn
 
-from . import config, scenes
+from ..common import config
+from . import scenes
 from .scenes import SceneError
 
 MAX_TEXT = 20_000_000  # characters: a big database is fine to list, not to send around forever

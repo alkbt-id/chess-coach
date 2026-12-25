@@ -19,7 +19,10 @@ def setUpModule():
     home = Path(unittest.enterModuleContext(tempfile.TemporaryDirectory()))
     unittest.enterModuleContext(patch.dict(os.environ, COACH_HOME=str(home), COACH_DATA=str(home / "app")))
     global chat, config, engine, jobs, repertoire
-    from coach import chat, config, engine, jobs, repertoire
+    from coach.chat import chat
+    from coach.common import config, jobs
+    from coach.engine import engine
+    from coach.openings import repertoire
     if config.HOME != home or config.DATA != home / "app":
         raise RuntimeError("coach was already loaded with a different data folder")
 
@@ -72,7 +75,7 @@ class ChatToolsTest(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn(str(config.HOME), str(options.system_prompt))
 
     def web_client(self):
-        from coach.server import app
+        from coach.entry.server import app
         return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://localhost")
 
     async def test_old_permission_requests_are_read_only(self):

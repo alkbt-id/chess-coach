@@ -1,7 +1,7 @@
 """The Lichess opening explorer (explorer.lichess.ovh): which moves are played in a position and how they score —
 in Lichess games of players around the user's rating («на твоём уровне») and in masters' games.
 
-The explorer needs a Lichess login (the app's, coach/lichess.py); without one every call answers None.
+The explorer needs a Lichess login (the app's, coach/games/lichess.py); without one every call answers None.
 Answers are cached in the data folder (explorer.json): an opening position's statistics change slowly.
 """
 
@@ -11,8 +11,9 @@ import time
 import chess
 import httpx
 
-from . import config, lichess
-from .board import DATA, load_json, save_json
+from ..board.board import DATA, load_json, save_json
+from ..common import config
+from ..games import lichess
 
 URL = "https://explorer.lichess.ovh"
 CACHE_FILE = DATA / "explorer.json"

@@ -3,7 +3,7 @@ games and the game becomes a diagram of the analysis board with ?! / ? / ?? on t
 mistakes and blunders, the better line as a variation and a summary for both sides.
 
 Games come from the user's history (config.GAMES: Lichess and chess.com, refreshed by the fetch_games job) or
-from a game just played in the app (coach/live.py). Reviews never run during a live game (S.lock).
+from a game just played in the app (coach/games/live.py). Reviews never run during a live game (S.lock).
 """
 
 import asyncio
@@ -17,9 +17,11 @@ from datetime import datetime
 import chess
 import chess.engine
 
-from . import config, jobs, live, scenes
-from .board import S, broadcast
-from .engine import STOCKFISH, win_pct
+from ..board import scenes
+from ..board.board import S, broadcast
+from ..common import config, jobs
+from ..engine.engine import STOCKFISH, win_pct
+from . import live
 from .lichess import ACCOUNT
 
 GAMES = config.GAMES

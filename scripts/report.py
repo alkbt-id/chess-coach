@@ -1,4 +1,4 @@
-"""Summarise analysis/moves.jsonl of the data folder (coach/config.py): accuracy, error counts by phase and clock,
+"""Summarise analysis/moves.jsonl of the data folder (coach/common/config.py): accuracy, error counts by phase and clock,
 thrown games, unpunished opponent errors."""
 
 import collections
@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from coach.config import GAMES, MOVES, NO_USER, has_user, user_color
+from coach.common.config import GAMES, MOVES, NO_USER, has_user, user_color
 
 if not has_user():
     sys.exit(NO_USER)

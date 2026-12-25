@@ -1,8 +1,8 @@
-"""Local HTTP server behind the desktop window (127.0.0.1; the home network only with a key, coach/lan.py).
+"""Local HTTP server behind the desktop window (127.0.0.1; the home network only with a key, coach/entry/lan.py).
 
 UI: static files, /api/state, /api/events (SSE), /api/view (what the window shows), puzzle progress and
 explanations, study tree edits, chats, jobs. Claude Code outside the app reaches the same board
-operations through POST /api/op/<name> (see coach/mcp_server.py).
+operations through POST /api/op/<name> (see coach/entry/mcp_server.py).
 """
 
 import asyncio
@@ -22,14 +22,19 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse, Redire
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from . import board, explain, jobs, lan, lichess, live, repertoire, review
-from .lichess_puzzles import LP, THEME_RU, pick_weak, weak_themes
-from .board import DATA, S, broadcast, save_json
-from .chat import CHATS, EFFORTS, MODELS
-from .engine import ENGINE
-from .scenes import SceneError
+from ..board import board
+from ..board.board import DATA, S, broadcast, save_json
+from ..board.scenes import SceneError
+from ..chat.chat import CHATS, EFFORTS, MODELS
+from ..common import jobs
+from ..engine.engine import ENGINE
+from ..games import lichess, live, review
+from ..openings import repertoire
+from ..puzzles import explain
+from ..puzzles.lichess_puzzles import LP, THEME_RU, pick_weak, weak_themes
+from . import lan
 
-WEB = Path(__file__).resolve().parent / "web"
+WEB = Path(__file__).resolve().parent.parent / "web"
 PORT = int(os.environ.get("COACH_PORT", "8737"))
 
 
@@ -55,7 +60,7 @@ def guarded(fn):
 
 
 def unlocked(fn):
-    """Route wrapper: refused while a live Lichess game is on (analysis, engine, Claude — coach/lichess.py)."""
+    """Route wrapper: refused while a live Lichess game is on (analysis, engine, Claude — coach/games/lichess.py)."""
     async def wrapper(request: Request):
         if S.lock:
             return err(S.lock, 423)
@@ -155,7 +160,7 @@ async def explain_ep(request: Request):
 # ---------------- board operations ----------------
 @guarded
 async def op(request: Request):
-    """Board operations for Claude Code outside the app (coach/mcp_server.py)."""
+    """Board operations for Claude Code outside the app (coach/entry/mcp_server.py)."""
     return JSONResponse(await board.call_op(request.path_params["name"], await body(request)))
 
 
@@ -256,7 +261,7 @@ async def play(request: Request):
 @guarded
 async def chat_new(request: Request):
     """A new chat; with `scene`, the chat of that board: its own chat if it has one, else a new chat it joins.
-    With `for` (a key of S.settings["chat_for"], see coach/chat.py): the chat of that thing — a puzzle, a game… —
+    With `for` (a key of S.settings["chat_for"], see coach/chat/chat.py): the chat of that thing — a puzzle, a game… —
     if it has one (a board of it joins that chat), else a new chat bound to it."""
     b = await body(request)
     sc = board.find_scene(b.get("scene"))
@@ -333,7 +338,7 @@ async def chat_close(request: Request):
     return JSONResponse({"ok": True})
 
 
-# ---------------- Lichess: the login (coach/lichess.py) and live games (coach/live.py) ----------------
+# ---------------- Lichess: the login (coach/games/lichess.py) and live games (coach/games/live.py) ----------------
 CALLBACK = f"http://127.0.0.1:{PORT}/api/lichess/callback"
 ORIGINS = {f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}", *([lan.origin()] if lan.enabled() else [])}
 
@@ -442,7 +447,7 @@ async def li_action(_: Request, b: dict):
     return JSONResponse({"ok": True})
 
 
-# ---------------- game reviews and the user's game history (coach/review.py) ----------------
+# ---------------- game reviews and the user's game history (coach/games/review.py) ----------------
 @unlocked
 @guarded
 async def history_ep(request: Request):
@@ -478,7 +483,7 @@ async def job_stop(request: Request):
     return JSONResponse({"ok": True})
 
 
-# ---------------- Lichess puzzle ladder (coach/lichess_puzzles.py; login is coach/lichess.py) ----------------
+# ---------------- Lichess puzzle ladder (coach/puzzles/lichess_puzzles.py; login is coach/games/lichess.py) ----------------
 _weak_cache: dict = {}
 
 

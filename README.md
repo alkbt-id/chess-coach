@@ -69,11 +69,11 @@ uv run python -m coach --home /tmp/coach-test --port 8738   # то же: COACH_H
 
 ## На iPad
 
-Окно на Mac работает через `http://127.0.0.1:8737`. Чтобы открыть приложение на iPad в той же домашней сети, сервер может слушать ещё и сеть — по https и только с ключом ([coach/lan.py](coach/lan.py)):
+Окно на Mac работает через `http://127.0.0.1:8737`. Чтобы открыть приложение на iPad в той же домашней сети, сервер может слушать ещё и сеть — по https и только с ключом ([coach/entry/lan.py](coach/entry/lan.py)):
 
 ```bash
 brew install mkcert
-uv run python -m coach.lan   # сертификат на имя Mac и ключ; печатает ссылку и копирует её в буфер
+uv run python -m coach.entry.lan   # сертификат на имя Mac и ключ; печатает ссылку и копирует её в буфер
 ```
 
 1. Перезапустите приложение: сервер начнёт слушать `https://<имя-mac>.local:8443`.
@@ -84,10 +84,10 @@ Mac при этом должен быть включён и не спать. В�
 
 ## Claude Code вне приложения
 
-[coach/mcp_server.py](coach/mcp_server.py) даёт Claude Code в терминале или редакторе те же инструменты доски, что и чату в приложении:
+[coach/entry/mcp_server.py](coach/entry/mcp_server.py) даёт Claude Code в терминале или редакторе те же инструменты доски, что и чату в приложении:
 
 ```bash
-claude mcp add --scope local chess-board -e PYTHONPATH=$PWD -- $PWD/.venv/bin/python -m coach.mcp_server
+claude mcp add --scope local chess-board -e PYTHONPATH=$PWD -- $PWD/.venv/bin/python -m coach.entry.mcp_server
 ```
 
 ## Сторонний код
@@ -96,7 +96,7 @@ claude mcp add --scope local chess-board -e PYTHONPATH=$PWD -- $PWD/.venv/bin/py
 - [chess.js](https://github.com/jhlywa/chess.js) — правила и PGN в интерфейсе, BSD-2-Clause.
 - [python-chess](https://github.com/niklasf/python-chess) — правила и связь со Stockfish, GPL-3.0.
 - Фигуры Merida и доска brown — из [lila](https://github.com/lichess-org/lila), GPLv2+.
-- Названия дебютов — [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (`coach/openings.tsv`), CC0.
+- Названия дебютов — [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (`coach/openings/openings.tsv`), CC0.
 - Звуки Lichess не входят в репозиторий (они несвободные) — их скачивает `scripts/fetch_sounds.sh`.
 - [Maia](https://github.com/CSSLab/maia-chess) — сеть, по которой считается сложность задач, GPL-3.0; веса скачивает `scripts/fetch_maia.sh`, работает на [lc0](https://lczero.org).
 

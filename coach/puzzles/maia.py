@@ -18,10 +18,10 @@ import subprocess
 import chess
 import chess.engine
 
-from .config import MAIA, lc0
+from ..common.config import MAIA, lc0
 
 LEVEL = 1300  # the Maia net used: about the user's rapid rating (Maia nets exist for 1100…1900)
-PASS = 8  # same as scripts/make_puzzles.py and coach/explain.py
+PASS = 8  # same as scripts/make_puzzles.py and coach/puzzles/explain.py
 _P = re.compile(r"^(\S+)\s+\(\s*\d+\s*\)\s+N:.*\(P:\s*([\d.]+)%\)")
 
 

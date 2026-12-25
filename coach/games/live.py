@@ -1,7 +1,7 @@
 """Live games on Lichess through the Board API: the user's normal account, the user makes every move,
 the app only relays them (https://lichess.org/api#tag/Board).
 
-The Lichess login is the app's one account link in coach/lichess.py (OAuth in the user's browser); its
+The Lichess login is the app's one account link in coach/games/lichess.py (OAuth in the user's browser); its
 token needs the `board:play` scope. One account event stream reports games starting and ending; each
 live game has its own stream of moves and clocks.
 
@@ -24,11 +24,11 @@ import time
 import chess
 import httpx
 
-from .board import S, broadcast
-from .config import DATA
+from ..board.board import S, broadcast
+from ..board.scenes import num_label
+from ..common.config import DATA
 from .lichess import ACCOUNT, API, HEADERS, token
 from .lichess import why as _why
-from .scenes import num_label
 
 SCOPE = "board:play"
 # Lichess lobby presets the Board API may seek (rapid and classical); the computer also plays blitz
@@ -206,7 +206,7 @@ class Live:
         await broadcast({"type": "live", "state": self.public()})
 
     async def _quiet_claude(self) -> None:
-        from .chat import CHATS  # late import: chat.py is not needed to load this module
+        from ..chat.chat import CHATS  # late import: chat.py is not needed to load this module
 
         for c in list(CHATS.chats.values()):
             if c.busy:

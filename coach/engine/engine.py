@@ -6,7 +6,7 @@ import threading
 import chess
 import chess.engine
 
-from . import config
+from ..common import config
 
 STOCKFISH = config.stockfish()
 
