@@ -9,7 +9,7 @@ import json
 
 import chess
 
-from . import config
+from ..common import config
 
 VARIANTS = (None, "standard", "fromPosition")  # games with the normal rules
 _index: dict = {"mtime": None, "games": [], "pos": {}}

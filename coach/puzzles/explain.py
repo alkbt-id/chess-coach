@@ -7,8 +7,8 @@ The deeper "why" is left to Claude in the chat; these texts only name the concre
 
 import chess
 
-from .engine import ENGINE
-from .scenes import num_label
+from ..board.scenes import num_label
+from ..engine.engine import ENGINE
 
 PASS = 8  # win-% points from the best move that still count as solved (same as the trainer)
 VAL = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 0}

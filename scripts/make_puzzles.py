@@ -7,10 +7,10 @@ Two kinds:
 Every legal move in each position is scored by Stockfish, so the trainer can
 judge any move the player tries, not only the engine's first choice.
 
-Each puzzle also gets a difficulty from Maia (coach/maia.py): "maia" = the chance a 1300 player finds a good move,
+Each puzzle also gets a difficulty from Maia (coach/puzzles/maia.py): "maia" = the chance a 1300 player finds a good move,
 "rating" = the same on the Elo scale. Puzzles built before Maia was installed get it on the next run.
 
-Input:  analysis/moves.jsonl, lichess/games.ndjson of the data folder (coach/config.py)
+Input:  analysis/moves.jsonl, lichess/games.ndjson of the data folder (coach/common/config.py)
 Output: puzzles.json of the data folder
 """
 
@@ -27,9 +27,9 @@ import chess.engine
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from coach import maia
-from coach.config import GAMES, MOVES, NO_USER, has_user, stockfish, user_color
-from coach.config import PUZZLES as OUT
+from coach.common.config import GAMES, MOVES, NO_USER, has_user, stockfish, user_color
+from coach.common.config import PUZZLES as OUT
+from coach.puzzles import maia
 
 if not has_user():
     sys.exit(NO_USER)

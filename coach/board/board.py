@@ -1,7 +1,7 @@
 """App state and the board operations.
 
 The same operations serve three callers: the UI (HTTP routes in server.py), Claude inside the app
-(in-process tools in chat.py) and Claude Code outside the app (coach/mcp_server.py over HTTP).
+(in-process tools in chat.py) and Claude Code outside the app (coach/entry/mcp_server.py over HTTP).
 Every change is pushed to the open windows over SSE via `broadcast`.
 """
 
@@ -14,11 +14,12 @@ from pathlib import Path
 import anyio
 import chess
 
-from . import config, explain, history, pgnfile, scenes
-from .config import DATA, PUZZLES
-from .engine import ENGINE
+from ..common import config
+from ..common.config import DATA, PUZZLES
+from ..engine.engine import ENGINE
+from ..puzzles import explain
+from . import history, pgnfile, scenes
 from .scenes import SceneError
-
 
 
 def load_json(path: Path, default):
@@ -65,7 +66,7 @@ async def broadcast(event: dict) -> None:
         q.put_nowait(event)
 
 
-# Boards kept outside scenes.json — the repertoire's two trees (coach/repertoire.py registers itself here):
+# Boards kept outside scenes.json — the repertoire's two trees (coach/openings/repertoire.py registers itself here):
 # found by id, saved with their own file, and a move under which a repertoire section starts cannot be deleted.
 EXTERNAL = {"find": lambda sid: None, "save": lambda sc: None, "guard_delete": lambda sc, node_id: None}
 
@@ -409,7 +410,7 @@ def op_summary(_: dict | None = None) -> dict:
         out["recent_diagrams"] = [{"id": s["id"], "title": s["title"]} for s in S.study["scenes"][-8:]]
     pz = v.get("puzzle")
     if out["mode"] == "puzzle" and v.get("lpuzzle"):
-        out["lichess_puzzle"] = v["lpuzzle"]  # a rated puzzle from Lichess (coach/lichess_puzzles.py)
+        out["lichess_puzzle"] = v["lpuzzle"]  # a rated puzzle from Lichess (coach/puzzles/lichess_puzzles.py)
     elif out["mode"] == "puzzle" and pz and pz.get("id") in S.puzzles:
         out["puzzle"] = puzzle_summary(S.puzzles[pz["id"]], pz)
     return out
@@ -442,7 +443,7 @@ def puzzle_summary(p: dict, pz: dict) -> dict:
         "hint_used": pz.get("hinted", False),
         "solution_shown": pz.get("solution", False),
         "progress": S.progress.get(p["id"]),
-        # coach/maia.py: chance a 1300 player finds a good move, and that as a rating; the user's level is on the same scale
+        # coach/puzzles/maia.py: chance a 1300 player finds a good move, and that as a rating; the user's level is on the same scale
         "difficulty": {"rating": p.get("rating"), "maia_1300_finds": p.get("maia"), "user_level": (S.settings.get("pz_level") or {}).get("r")},
     }
 

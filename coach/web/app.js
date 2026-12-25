@@ -10,7 +10,7 @@ import { Chess, validateFen } from "./vendor/chess.js";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-// a stored game on its site (coach/config.py game_url): chess.com ids are cc_<n> / ccd_<n>, Lichess ids never have "_"
+// a stored game on its site (coach/common/config.py game_url): chess.com ids are cc_<n> / ccd_<n>, Lichess ids never have "_"
 function gameUrl(id, color, ply) {
   const m = /^(ccd?)_(\d+)$/.exec(id || "");
   if (m) return `https://www.chess.com/game/${m[1] === "ccd" ? "daily" : "live"}/${m[2]}`;
@@ -157,7 +157,7 @@ function md(src, lines = null) {
   const out = [];
   String(src).replace(/\r/g, "").split(/```/).forEach((part, bi) => {
     if (bi % 2 === 1) {
-      const lm = part.match(/^line([^\n]*)\n([\s\S]*)$/); // a line to learn (coach/repertoire.py LINE_RE)
+      const lm = part.match(/^line([^\n]*)\n([\s\S]*)$/); // a line to learn (coach/openings/repertoire.py LINE_RE)
       out.push(lm ? lineCardHtml(lm[1], lm[2]) : `<pre><code>${esc(part.replace(/^\w*\n/, ""))}</code></pre>`);
       return;
     }
@@ -521,7 +521,7 @@ function reportView() {
     if (preview) v.previewing = { start: preview.start, moves: preview.plies.map((p) => p.san).join(" "), at: preview.idx + 1 };
     if (mode === "study") Object.assign(v, { sceneId: study.id, nodeId: study.node }, rep.on ? { rep: true, section: rep.section } : {}, study.host ? { host: study.host } : {});
     else if (mode === "play") { const g = pgame(); if (g) v.game = { id: g.id, playing: g.playing, color: g.color, moves: g.moves.length }; }
-    else if (mode === "puzzle" && lp.on && lp.cur) v.lpuzzle = lpView(); // a Lichess puzzle (coach/lichess_puzzles.py)
+    else if (mode === "puzzle" && lp.on && lp.cur) v.lpuzzle = lpView(); // a Lichess puzzle (coach/puzzles/lichess_puzzles.py)
     else if (pz.cur) v.puzzle = { id: pz.cur.id, attempts: pz.st.attempts, hinted: pz.st.hinted, solution: pz.st.solution };
     post("/api/view", v).catch(() => {});
   }, 120);
@@ -937,7 +937,7 @@ function resolveSeq(seq) {
 
 // ---------------- the moves that led to a board's start ----------------
 // "after 5...Bg7 the knight d4 hangs" about a board that starts after 5...Bg7: the server keeps those moves with the
-// board (sc.history: from the moves Claude gave, or from the user's game that reaches the position, coach/history.py)
+// board (sc.history: from the moves Claude gave, or from the user's game that reaches the position, coach/board/history.py)
 const histCache = new WeakMap();
 function histOf(sc) {
   if (!sc?.history?.moves?.length) return null;
@@ -1876,7 +1876,7 @@ function playersHtml(sc) {
   return `<div class="players">${side("white")}${side("black")}</div>`;
 }
 
-// a game review (coach/review.py): Stockfish's progress, then «ask Claude» and the link to the game
+// a game review (coach/games/review.py): Stockfish's progress, then «ask Claude» and the link to the game
 function reviewHtml(sc) {
   const rv = sc.review, g = sc.game || {};
   if (!rv) return "";
@@ -2067,7 +2067,7 @@ document.addEventListener("click", (e) => { if (!e.target.closest("#ctx, .mv-men
 // «Анализ»: PGN files and the board editor
 // =====================================================================
 // A PGN file (or PGN pasted in ＋): one game goes straight onto a board, several are listed in the panel (study.pgn,
-// study.pgnList) and the one picked becomes a board (coach/pgnfile.py); the same game opened again brings its board
+// study.pgnList) and the one picked becomes a board (coach/board/pgnfile.py); the same game opened again brings its board
 // back. The file is read here; the server keeps nothing of it. A file dropped on the window opens the same way.
 const pgnInput = Object.assign(document.createElement("input"), { type: "file", hidden: true });
 document.body.append(pgnInput);
@@ -2339,7 +2339,7 @@ const SIDE = { white: "белых", black: "чёрных" };
 
 const pz = { list: [], byId: {}, prog: {}, cur: null, st: null, session: { done: 0, ok: 0 }, filt: { kind: "all", phase: "all", color: "all" }, flipped: false, level: null };
 
-// ---- difficulty: each puzzle has a rating from Maia (coach/maia.py: how likely a 1300 player finds the answer);
+// ---- difficulty: each puzzle has a rating from Maia (coach/puzzles/maia.py: how likely a 1300 player finds the answer);
 // the user has a level on the same scale, moved Elo-style by first tries only (a puzzle seen again is half remembered).
 // New puzzles are picked to be solved about 3 times of 4; a puzzle due again waits while it is above the level.
 const LEVEL0 = 1300; // the Maia net's rating: where the level starts
@@ -2365,7 +2365,7 @@ const inReach = (p) => pzRating(p) <= pzLevel().r;
 const isDue = (p, now = Date.now()) => pz.prog[p.id] && pz.prog[p.id].due <= now && inReach(p);
 
 // ---------------- LPUZZLE: rated Lichess puzzles, picked by the user's weaknesses ----------------
-// login is shared with live games (coach/lichess.py); results go to the user's puzzle rating on Lichess
+// login is shared with live games (coach/games/lichess.py); results go to the user's puzzle rating on Lichess
 const lp = { on: false, ready: false, loading: false, req: 0, status: null, ru: {}, cur: null, meta: null, st: null, difficulty: "normal", angle: "weak", weak: null, showWeak: false };
 const DIFF_RU = { easiest: "Самые лёгкие", easier: "Легче", normal: "Мой уровень", harder: "Сложнее", hardest: "Самые сложные" };
 const themeRu = (t) => lp.ru[t] || t;
@@ -3125,9 +3125,9 @@ const curChat = () => ch.list.find((c) => c.id === ch.cur) || null;
 // ---- the chat on screen is the chat of what the user is doing; there are no chat tabs ----
 // «Анализ»: the board's chat (sc.chat); «Репертуар»: the open section's lesson, or the contents' own chat;
 // «Задачи»: the puzzle's chat; «Игра»: the chat of the game on screen, or the lobby's own one. A thing that is not a
-// board finds its chat by a key (ch.for = the server's settings.chat_for, coach/chat.py): "puzzle:<id>",
+// board finds its chat by a key (ch.for = the server's settings.chat_for, coach/chat/chat.py): "puzzle:<id>",
 // "lpuzzle:<id>", "game:<id>", "rep", "play". Nothing has a chat until its first message (newChat makes it).
-// A chat left off screen keeps running a while; the server closes it later (coach/chat.py OFF_SCREEN).
+// A chat left off screen keeps running a while; the server closes it later (coach/chat/chat.py OFF_SCREEN).
 const liveChat = (id) => (id && ch.list.some((c) => c.id === id) ? id : null);
 // a board made from a puzzle or a game shares the chat of that puzzle or game
 const originKey = (sc) => (!sc || sc.rep ? null : sc.puzzle ? `puzzle:${sc.puzzle}` : sc.lpuzzle ? `lpuzzle:${sc.lpuzzle}` : sc.game?.lichess ? `game:${sc.game.lichess}` : null);
@@ -3359,7 +3359,7 @@ function entryHtml(e) {
   }
 }
 
-// questions to start with: in «Игра» about the user's games (coach/chat.py GAME_QUESTIONS), on a board about it
+// questions to start with: in «Игра» about the user's games (coach/chat/chat.py GAME_QUESTIONS), on a board about it
 const PLAY_QUICK = ["Разбери мою последнюю партию", "Какие ошибки я делаю чаще всего?", "Скачай новые партии и сделай из них задачи"];
 const BOARD_QUICK = ["Поясни позицию на доске"];
 const quickHtml = (list) => `<div class="quick">${list.map((q) => `<button type="button" data-q="${esc(q)}">${esc(q)}</button>`).join("")}</div>`;
@@ -3423,7 +3423,7 @@ async function openChat(id, { follow = true } = {}) {
   }
   if (ch.cur !== id) return; // another chat was opened while this one was loading
   renderChat();
-  reportView(); // the server keeps the chat on screen running (coach/chat.py sweep)
+  reportView(); // the server keeps the chat on screen running (coach/chat/chat.py sweep)
   if (follow) followChat();
 }
 
@@ -3808,7 +3808,7 @@ $("#jobs-pop").addEventListener("click", async (e) => {
 document.addEventListener("click", (e) => { if (!e.target.closest("#jobs-pop, #job-chip")) $("#jobs-pop").hidden = true; });
 
 // =====================================================================
-// PLAY — live games on Lichess (Board API; the server side is coach/live.py). While a game is on,
+// PLAY — live games on Lichess (Board API; the server side is coach/games/live.py). While a game is on,
 // nothing that could help is on screen — no engine, analysis board, puzzles or Claude (Lichess fair
 // play); the server refuses those too. After the game its review opens here, as a board of «Игра».
 // =====================================================================
@@ -4211,7 +4211,7 @@ $("#panel").addEventListener("submit", async (e) => {
 });
 
 // ---- reviews: a game of the user's (just played or from the history) on the analysis board, with
-// Stockfish's ?! / ? / ?? and better lines (coach/review.py); Claude can take over once it is done ----
+// Stockfish's ?! / ? / ?? and better lines (coach/games/review.py); Claude can take over once it is done ----
 const pendingClaude = new Map(); // diagram id -> the message for Claude, sent when Stockfish has finished
 
 function claudeReviewText(sc) {
@@ -4333,7 +4333,7 @@ function applyLock() {
 }
 
 // =====================================================================
-// REPERTOIRE — the user's openings (coach/repertoire.py). «Репертуар» is «Анализ» with the repertoire on
+// REPERTOIRE — the user's openings (coach/openings/repertoire.py). «Репертуар» is «Анализ» with the repertoire on
 // (rep.on; `mode` stays "study"), so the board, the tree view, the engine and the move clicks are the same.
 // =====================================================================
 // Two trees, «За белых» and «За чёрных», are boards with sc.rep = their colour, kept by the server apart from
@@ -4366,7 +4366,7 @@ function repLineHtml(ucis, { from = 0, bold = -1, side } = {}) {
 }
 const repWay = (tree, nodeId) => (tree && tindex(tree).get(nodeId) ? pathTo(tree, nodeId).map((n) => n.uci) : []);
 
-// ---- lines to learn: Claude writes them as ```line blocks (a chapter, a lesson reply; coach/repertoire.py LINE_RE).
+// ---- lines to learn: Claude writes them as ```line blocks (a chapter, a lesson reply; coach/openings/repertoire.py LINE_RE).
 // A card: the moves, how often the line comes at the user's level, warnings (Stockfish, a rare move) and «В репертуар»,
 // which writes it into the tree with its moves as the user's main ones. The check comes from the server once per line.
 const LCHECK = new Map(); // "color:ucis:section" -> the check, or "wait" while it is asked
@@ -4771,7 +4771,7 @@ async function repTrialSave(asSection) {
   }
 }
 
-// ---- the drill: the app plays the opponent's moves of a tree, the user plays their own from memory (coach/repertoire.py).
+// ---- the drill: the app plays the opponent's moves of a tree, the user plays their own from memory (coach/openings/repertoire.py).
 // A card is a position where it is the user's move (key: colour + position, so another move order reaches the same card);
 // its answer is the main move there — or, on the way to a drilled section, that way's move. Due cards come first, a missed
 // one comes back in the same session, and every first answer is spaced on the server like the puzzles. ----
@@ -5002,7 +5002,7 @@ function repDrillHtml() {
   return `${head}${box}<div class="rep-path drill-line">${line || "начальная позиция"}</div>`;
 }
 
-// ---- the user's games against the tree (coach/repertoire.py check_game): where they or the opponent left it ----
+// ---- the user's games against the tree (coach/openings/repertoire.py check_game): where they or the opponent left it ----
 // rep.games: the open section's report {section, data | loading | error}, fetched when the section shows and again
 // after the tree or the games change; rep.after: the check of finished live games, by game id.
 const RG_RESULT = { win: "победа", loss: "поражение", draw: "ничья" };
@@ -5868,7 +5868,7 @@ function connect() {
 async function init() {
   try {
     const [s, list] = await Promise.all([http.get("/api/state"), http.get("/api/puzzles")]);
-    study.scenes = [...(s.study.scenes || []), ...(s.rep?.trees || [])]; // the repertoire's trees are boards too (coach/repertoire.py)
+    study.scenes = [...(s.study.scenes || []), ...(s.rep?.trees || [])]; // the repertoire's trees are boards too (coach/openings/repertoire.py)
     Object.assign(rep.data, s.rep || {});
     try { rep.section = localStorage.getItem("rep.section") || null; } catch {}
     study.chatBoard = s.settings.chat_boards || {};

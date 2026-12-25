@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Download the Maia net (CSSLab, GPL-3.0) that rates how hard each puzzle is (coach/maia.py).
+# Download the Maia net (CSSLab, GPL-3.0) that rates how hard each puzzle is (coach/puzzles/maia.py).
 # It runs on lc0: brew install lc0. Without them puzzles have no difficulty and come in any order.
 set -euo pipefail
 DIR="${COACH_HOME:-$HOME/Library/Application Support/ChessCoach}/maia"

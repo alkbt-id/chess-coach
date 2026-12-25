@@ -5,7 +5,7 @@ server also listens on all interfaces at https://<mac>.local:8443 (COACH_LAN_POR
 carry the key: the link https://<mac>.local:8443/?key=<key> sets a cookie, later requests send the cookie.
 The certificate comes from mkcert: its root (rootCA.pem in `mkcert -CAROOT`) is installed on the iPad once.
 
-Setup, once:  uv run python -m coach.lan   (makes the certificate and the key, prints the link)
+Setup, once:  uv run python -m coach.entry.lan   (makes the certificate and the key, prints the link)
 Turning it off: delete tls/ in the data folder and restart the app.
 """
 
@@ -23,7 +23,7 @@ import uvicorn
 from starlette.requests import HTTPConnection
 from starlette.responses import HTMLResponse
 
-from .config import DATA, HOME
+from ..common.config import DATA, HOME
 
 TLS = HOME / "tls"
 CERT = TLS / "cert.pem"
@@ -96,7 +96,7 @@ class Gate:
         page = HTMLResponse(
             "<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
             "<title>Шахматный тренер</title><body style='font:17px -apple-system,system-ui;padding:40px 20px'>"
-            "<h2>Нужен ключ</h2><p>Открой ссылку с ключом: её печатает <code>uv run python -m coach.lan</code> на Mac.</p>",
+            "<h2>Нужен ключ</h2><p>Открой ссылку с ключом: её печатает <code>uv run python -m coach.entry.lan</code> на Mac.</p>",
             status_code=401)
         return await page(scope, receive, send)
 

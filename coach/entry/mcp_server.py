@@ -2,7 +2,7 @@
 
 Each tool forwards to POST /api/op/<name> of the app's local server (127.0.0.1:8737);
 if the app window is not open, the tool opens it first. Register with:
-  claude mcp add --scope local chess-board -e PYTHONPATH=<project> -- <project>/.venv/bin/python -m coach.mcp_server
+  claude mcp add --scope local chess-board -e PYTHONPATH=<project> -- <project>/.venv/bin/python -m coach.entry.mcp_server
 """
 
 import asyncio

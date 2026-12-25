@@ -1,6 +1,6 @@
 """Rated Lichess puzzle ladder through the Lichess API, picked by the user's weaknesses.
 
-The Lichess login is shared with the live-games feature: coach/lichess.py owns it (token, scopes,
+The Lichess login is shared with the live-games feature: coach/games/lichess.py owns it (token, scopes,
 login/logout routes). This module only uses its auth headers; on a 401 it tells that module to forget the token.
 Without a login puzzles still come (anonymously, around 1500) but results are not rated.
 """
@@ -11,9 +11,9 @@ import anyio
 import chess
 import httpx
 
+from ..engine.engine import ENGINE
+from ..games.lichess import ACCOUNT, API, HEADERS, LichessError, auth_headers, why
 from . import explain
-from .engine import ENGINE
-from .lichess import ACCOUNT, API, HEADERS, LichessError, auth_headers, why
 
 DIFFICULTIES = ("easiest", "easier", "normal", "harder", "hardest")
 

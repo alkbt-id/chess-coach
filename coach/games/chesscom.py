@@ -13,7 +13,7 @@ A stored chess.com game, as a Lichess export would have it:
   rated, variant (standard / chess960 / fromPosition + initialFen), speed and perf (bullet / blitz / rapid /
   correspondence), clock {initial, increment, totalTime} in seconds, status and winner as on Lichess,
   players {white, black: {user: {id, name}, rating}}, moves (SAN), clocks (centiseconds left after each ply),
-  opening {eco, name, ply} from the Lichess opening table (coach/openings.py), pgn, accuracies (when chess.com
+  opening {eco, name, ply} from the Lichess opening table (coach/openings/openings.py), pgn, accuracies (when chess.com
   reviewed it)
 Kept free of the app's heavy imports: scripts/fetch_games.py imports it.
 """
@@ -27,7 +27,8 @@ import urllib.request
 import chess
 import chess.pgn
 
-from . import config, openings
+from ..common import config
+from ..openings import openings
 
 API = "https://api.chess.com/pub"
 HEADERS = {"User-Agent": "chess-coach-local/0.1", "Accept": "application/json"}

@@ -9,7 +9,7 @@ import itertools
 import sys
 import time
 
-from .board import S, broadcast
+from ..board.board import S, broadcast
 from .config import ROOT
 
 PY = sys.executable

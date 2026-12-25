@@ -1,11 +1,11 @@
 """The app's one Lichess login, shared by every Lichess feature.
 
 Sign-in is OAuth with PKCE in the user's own browser (Lichess needs no app registration); a personal
-token can be pasted instead. The token lives in app/lichess.json of the data folder (mode 600, coach/config.py) and is never sent to
+token can be pasted instead. The token lives in app/lichess.json of the data folder (mode 600, coach/common/config.py) and is never sent to
 the window or to Claude.
 
-Scopes: board:play (live games, coach/live.py) and puzzle:read + puzzle:write (the rated puzzle
-ladder, coach/lichess_puzzles.py). Other modules call `auth_headers()` for the request header.
+Scopes: board:play (live games, coach/games/live.py) and puzzle:read + puzzle:write (the rated puzzle
+ladder, coach/puzzles/lichess_puzzles.py). Other modules call `auth_headers()` for the request header.
 """
 
 import base64
@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from .board import DATA, load_json
+from ..board.board import DATA, load_json
 
 API = os.environ.get("COACH_LICHESS_URL", "https://lichess.org").rstrip("/")  # a fake server in tests
 CLIENT_ID = "chess-coach-local"

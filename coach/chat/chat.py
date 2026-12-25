@@ -4,17 +4,17 @@ Each chat is a Claude Code session in the project folder, signed in with the use
 login (no API key). It gets in-process tools for the board, Stockfish, the puzzle trainer and the
 background jobs. Other Claude Code tools run in Claude Code's auto mode: a classifier approves safe calls
 by itself; only a call it would not approve on its own comes to the user as a permission card in the chat.
-Transcripts for display are kept in app/chats/<id>.json of the data folder (coach/config.py); the Claude session id lets a chat
+Transcripts for display are kept in app/chats/<id>.json of the data folder (coach/common/config.py); the Claude session id lets a chat
 continue after the app restarts.
 """
 
 import asyncio
 import contextlib
 import itertools
-import warnings
 import json
 import time
 import uuid
+import warnings
 
 from claude_agent_sdk import (
     AssistantMessage,
@@ -33,10 +33,13 @@ from claude_agent_sdk import (
     tool,
 )
 
-from . import board, chesscom, config, jobs, repertoire
-from .board import DATA, S, broadcast, load_json, save_json
-from .config import ROOT
-from .scenes import SceneError
+from ..board import board
+from ..board.board import DATA, S, broadcast, load_json, save_json
+from ..board.scenes import SceneError
+from ..common import config, jobs
+from ..common.config import ROOT
+from ..games import chesscom
+from ..openings import repertoire
 
 MODELS = [
     {"id": "claude-opus-5-5", "name": "Opus 5.5"},
@@ -553,7 +556,7 @@ class ChatManager:
         """Queue a message for Claude. With `note`, the chat shows that short note instead of the text.
         `key` names the message; a still waiting message whose key is in `supersedes` is replaced by this one
         (the user played on: one question about the whole line instead of one per move)."""
-        if S.lock:  # a live Lichess game: no outside help (coach/lichess.py)
+        if S.lock:  # a live Lichess game: no outside help (coach/games/lichess.py)
             raise ValueError(S.lock)
         chat = self.chats[cid]
         if chat.clearing and not note:  # it is about to be cleared: the message goes into the cleared chat
@@ -630,7 +633,7 @@ class ChatManager:
             model=chat.model,
             effort=chat.effort,  # type: ignore[arg-type]
             cwd=str(ROOT),
-            add_dirs=[str(config.HOME)],  # the user's data lives outside the project (coach/config.py)
+            add_dirs=[str(config.HOME)],  # the user's data lives outside the project (coach/common/config.py)
             resume=chat.session_id,
             system_prompt={"type": "preset", "preset": "claude_code", "append": SYSTEM_APPEND.replace("<<USER>>", user_line()).replace("<<HOME>>", str(config.HOME))
                                                                    + repertoire.REP.prompt(chat.id)},

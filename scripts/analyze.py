@@ -1,7 +1,7 @@
 """Run Stockfish over every move of the user's rated standard games.
 
 Input:  lichess/games.ndjson of the data folder (Lichess API export + chess.com games in the same shape;
-        data folder: coach/config.py)
+        data folder: coach/common/config.py)
 Output: analysis/moves.jsonl — one line per ply with eval before/after,
         best move and the player's win-chance loss.
 """
@@ -18,8 +18,8 @@ import chess.engine
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from coach.config import GAMES, NO_USER, has_user, stockfish, user_color
-from coach.config import MOVES as OUT
+from coach.common.config import GAMES, NO_USER, has_user, stockfish, user_color
+from coach.common.config import MOVES as OUT
 
 if not has_user():
     sys.exit(NO_USER)

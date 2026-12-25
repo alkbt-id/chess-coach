@@ -3,7 +3,7 @@
 __pycache__/
 *.pyc
 
-# Personal data now lives in ~/Library/Application Support/ChessCoach (coach/config.py);
+# Personal data now lives in ~/Library/Application Support/ChessCoach (coach/common/config.py);
 # these are its old places inside the project, kept out in case an old copy is left there
 data/
 trainer/puzzles.json

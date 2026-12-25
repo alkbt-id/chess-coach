@@ -781,7 +781,7 @@ body.live #settings { display: none !important; }
   .tview .line > .tg { width: 30px; height: 30px; font-size: 14px; margin-left: -6px; }
 }
 
-/* «Анализ»: a PGN file's games (coach/pgnfile.py) */
+/* «Анализ»: a PGN file's games (coach/board/pgnfile.py) */
 .pgn-list .hrow { grid-template-columns: 34px 1fr; }
 .pgn-list .hres { font-size: 11px; color: var(--muted); }
 .pgn-q { width: 100%; font: 13px var(--font-body); padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); color: var(--ink); }
